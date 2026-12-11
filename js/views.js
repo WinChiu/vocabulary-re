@@ -131,7 +131,11 @@ const spotlightCard = (state, counts) => {
       : '';
     face = `<button type="button" class="spot-flip ${state.spotlightFlipped ? 'is-flipped' : ''}" data-action="flip-spotlight" aria-label="Flip the card" aria-pressed="${state.spotlightFlipped}"><span class="spot-face spot-front"><strong class="spot-word">${e(card.word_en)}</strong><span class="spot-hint">${icon('refresh')}Tap to flip</span></span><span class="spot-face spot-back"><span class="spot-meaning">${senseLine(sense)}</span>${marked ? `<span class="spot-example">${marked}</span>` : ''}</span></button>`;
   }
-  return `<section class="due-card"><div class="spot">${face}</div></section>`;
+  const peek = (c, side) =>
+    c
+      ? `<div class="spot-peek spot-peek-${side}" aria-hidden="true"><span class="spot-face spot-front"><strong class="spot-word">${e(c.word_en)}</strong><span class="spot-hint">${icon('refresh')}Tap to flip</span></span></div>`
+      : '';
+  return `<section class="due-card"><div class="spot">${card ? peek(state.spotPrev, 'prev') + peek(state.spotNext, 'next') : ''}${face}</div></section>`;
 };
 const practiceSummary = (state) => {
   const f = state.settings,

@@ -76,6 +76,8 @@ const state = {
   loadError: '',
   spotlight: null,
   spotlightFlipped: false,
+  spotPrev: null,
+  spotNext: null,
 };
 let store,
   authModule,
@@ -120,14 +122,47 @@ function candidates() {
 // the same across re-renders until the user asks for another.
 function pickSpotlight(forceNew = false) {
   const pool = state.cards.filter(hasMeaning);
-  const current = state.spotlight && pool.find((c) => c.id === state.spotlight.id);
-  if (current && !forceNew) {
-    state.spotlight = current;
-    return;
+  const byId = (c) => c && pool.find((x) => x.id === c.id);
+  const random = (taken) => {
+    const ids = taken.filter(Boolean).map((c) => c.id);
+    const from = pool.filter((c) => !ids.includes(c.id));
+    const list = from.length ? from : pool;
+    return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+  };
+  let current = byId(state.spotlight);
+  if (!current || forceNew) {
+    current = random([state.spotlight]);
+    state.spotlightFlipped = false;
   }
-  const others = pool.filter((c) => c.id !== state.spotlight?.id);
-  const from = others.length ? others : pool;
-  state.spotlight = from.length ? from[Math.floor(Math.random() * from.length)] : null;
+  state.spotlight = current;
+  // The cards on both sides are chosen ahead so they can slide into view.
+  let prev = byId(state.spotPrev);
+  let next = byId(state.spotNext);
+  if (!prev || prev.id === current.id || forceNew) prev = random([current, next]);
+  if (!next || next.id === current.id || next.id === prev?.id || forceNew)
+    next = random([current, prev]);
+  state.spotPrev = prev;
+  state.spotNext = next;
+}
+// Move one card along: the neighbour in that direction becomes the current card.
+function stepSpotlight(direction) {
+  const pool = state.cards.filter(hasMeaning);
+  const fresh = (taken) => {
+    const ids = taken.filter(Boolean).map((c) => c.id);
+    const from = pool.filter((c) => !ids.includes(c.id));
+    const list = from.length ? from : pool;
+    return list[Math.floor(Math.random() * list.length)];
+  };
+  const { spotlight: cur, spotPrev: prev, spotNext: next } = state;
+  if (direction === 'next') {
+    state.spotlight = next;
+    state.spotPrev = cur;
+    state.spotNext = fresh([next, cur]);
+  } else {
+    state.spotlight = prev;
+    state.spotNext = cur;
+    state.spotPrev = fresh([prev, cur]);
+  }
   state.spotlightFlipped = false;
 }
 function render() {
@@ -931,27 +966,59 @@ filterDialog.addEventListener('change', (event) => {
   state.filters[el.name] = el.type === 'checkbox' ? el.checked : el.value;
   refreshFilters();
 });
-// Swipe the Today card sideways to draw another word.
+// Swipe the Today card sideways: the card follows the finger, and a long enough
+// swipe slides it away so the neighbouring card lands in the middle.
 let swipe = null;
 let swiped = false;
-root.addEventListener('pointerdown', (event) => {
-  const card = event.target.closest('.spot-flip');
-  swipe = card ? { x: event.clientX, y: event.clientY } : null;
-});
-root.addEventListener('pointerup', (event) => {
-  if (!swipe) return;
-  const dx = event.clientX - swipe.x,
-    dy = event.clientY - swipe.y;
-  swipe = null;
-  if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+const flagSwiped = () => {
   swiped = true;
   setTimeout(() => (swiped = false), 0);
-  pickSpotlight(true);
-  render();
-  const next = root.querySelector('.spot-flip');
-  next?.classList.add(dx < 0 ? 'slide-from-right' : 'slide-from-left');
+};
+root.addEventListener('pointerdown', (event) => {
+  const card = event.target.closest('.spot-flip');
+  swipe =
+    card && !swipe?.settling
+      ? { x: event.clientX, y: event.clientY, dx: 0, drag: false, el: card.closest('.spot') }
+      : null;
 });
-root.addEventListener('pointercancel', () => (swipe = null));
+root.addEventListener('pointermove', (event) => {
+  if (!swipe || swipe.settling) return;
+  const dx = event.clientX - swipe.x,
+    dy = event.clientY - swipe.y;
+  if (!swipe.drag) {
+    if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
+    swipe.drag = true;
+    swipe.el.style.transition = 'none';
+  }
+  swipe.dx = dx;
+  swipe.el.style.transform = `translateX(${dx}px)`;
+});
+function endSwipe(cancelled) {
+  const s = swipe;
+  if (!s) return;
+  if (!s.drag) {
+    swipe = null;
+    return;
+  }
+  flagSwiped();
+  const width = s.el.getBoundingClientRect().width + 12;
+  const go = !cancelled && Math.abs(s.dx) > Math.min(80, width / 3);
+  s.settling = true;
+  s.el.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
+  s.el.style.transform = `translateX(${go ? (s.dx < 0 ? -width : width) : 0}px)`;
+  setTimeout(() => {
+    swipe = null;
+    if (!go) {
+      s.el.style.transition = '';
+      s.el.style.transform = '';
+      return;
+    }
+    stepSpotlight(s.dx < 0 ? 'next' : 'prev');
+    render();
+  }, 230);
+}
+root.addEventListener('pointerup', () => endSwipe(false));
+root.addEventListener('pointercancel', () => endSwipe(true));
 root.addEventListener(
   'click',
   (event) => {

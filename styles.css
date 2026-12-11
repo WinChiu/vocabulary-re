@@ -4876,3 +4876,39 @@ figure.wotd-fig {
 .login-page .login-panel>.btn-primary {
   width: 100%;
 }
+
+/* Inflection labels match the "Meaning" heading */
+.detail-section .inflection dt {
+  font-family: var(--font);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+/* Neighbouring cards are real cards, loaded ahead of the swipe */
+.spot::before,
+.spot::after {
+  content: none;
+}
+
+.spot-peek {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  display: flex;
+  pointer-events: none;
+}
+
+.spot-peek-prev {
+  right: calc(100% + 12px);
+}
+
+.spot-peek-next {
+  left: calc(100% + 12px);
+}
+
+.spot-peek .spot-face {
+  flex: 1;
+}
