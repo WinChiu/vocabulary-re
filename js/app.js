@@ -16,7 +16,7 @@ import {
 import { MockStore, callWithTimeout } from './data.js';
 import { ReviewSession, clozeFor, forms } from './review.js';
 import { parseCSV, prepareImport } from './import.js';
-import { dictionary, speak, wordOfTheDay } from './services.js';
+import { dictionary, speak, swedishWordOfTheDay, wordOfTheDay } from './services.js';
 import * as V from './views.js';
 import { watchKeyboardViewport } from './viewport.js';
 import './pwa.js';
@@ -191,29 +191,53 @@ function render() {
   )
     loadDictionary();
   if (state.page === 'review') document.querySelector('#answer')?.focus();
-  if (state.page === 'today' && !state.loading && !state.loadError)
-    loadWordOfTheDay();
+  // Re-rendering the same page (for example after a swipe) must not replay the entrance.
+  root.classList.toggle('no-enter', state.page === 'today' && lastPage === 'today');
+  lastPage = state.page;
+  if (state.page === 'today' && !state.loading && !state.loadError) {
+    const slot = document.querySelector('#wotd-slot');
+    if (slot && wotdNow?.lang === state.language && !hasWord(wotdNow.w))
+      slot.innerHTML = V.wotdCard(wotdNow.w);
+    else loadWordOfTheDay();
+  }
 }
+let lastPage = '';
+let wotdNow = null;
 async function loadWordOfTheDay() {
   const slot = document.querySelector('#wotd-slot');
-  if (!slot || state.language !== 'en') return;
-  const w = await wordOfTheDay();
-  if (!w || state.page !== 'today') return;
+  if (!slot) return;
+  const w = await fetchWotd();
+  if (!w || state.page !== 'today') {
+    slot.remove();
+    return;
+  }
   showWotd(w);
 }
+const fetchWotd = (date) =>
+  state.language === 'sv'
+    ? swedishWordOfTheDay({ date, skip: (word) => hasWord({ word }) })
+    : wordOfTheDay({ date });
 const hasWord = (w) =>
   state.cards.some((c) => c.word_en?.trim().toLowerCase() === w.word.toLowerCase());
 function showWotd(w) {
   const target = document.querySelector('#wotd-slot');
-  if (!target || state.page !== 'today' || state.language !== 'en') return;
-  target.innerHTML = V.wotdCard(w);
+  if (!target || state.page !== 'today') return;
+  wotdNow = { w, lang: state.language };
+  const card = target.querySelector('.wotd');
+  if (card) {
+    // Keep the card in place and only swap what is inside it.
+    card.innerHTML = V.wotdInner(w);
+    card.classList.remove('is-swapping');
+    void card.offsetWidth;
+    card.classList.add('is-swapping');
+  } else target.innerHTML = V.wotdCard(w);
 }
 // Swap in a word from an earlier day's Wiktionary word of the day.
 async function nextWotd() {
   const shown = document.querySelector('.wotd-word')?.textContent;
   for (let tries = 0; tries < 6; tries++) {
     const date = new Date(Date.now() - (1 + Math.floor(Math.random() * 700)) * 864e5);
-    const w = await wordOfTheDay({ date });
+    const w = await fetchWotd(date);
     if (w && w.word !== shown && !hasWord(w)) return showWotd(w);
   }
 }
@@ -642,6 +666,16 @@ const actions = {
   'quick-add': () => openQuickAdd(),
   'open-practice': () => openPractice(),
   'add-wotd': (el) => openQuickAdd(el.dataset.word),
+  async 'speak-wotd'(el) {
+    el.disabled = true;
+    try {
+      await speak(el.dataset.word, state.language);
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      el.disabled = false;
+    }
+  },
   'next-wotd': async (el) => {
     el.classList.add('is-busy');
     await nextWotd();

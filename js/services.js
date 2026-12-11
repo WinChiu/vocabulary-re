@@ -58,21 +58,38 @@ export function wotdKey(date = new Date()) {
 // A picture from the Wikipedia article with the same title, when there is one.
 async function wordImage(word, signal) {
   try {
-    const response = await fetch(
-      `https://en.wikipedia.org/w/api.php?action=query&redirects=1&prop=pageimages&pithumbsize=640&format=json&formatversion=2&origin=*&titles=${encodeURIComponent(word)}`,
+    const wiki = await fetch(
+      `https://en.wikipedia.org/w/api.php?action=query&redirects=1&prop=pageimages&piprop=thumbnail|name&pithumbsize=640&format=json&formatversion=2&origin=*&titles=${encodeURIComponent(word)}`,
       { signal },
     );
-    if (!response.ok) return '';
-    const page = (await response.json())?.query?.pages?.[0];
+    if (!wiki.ok) return null;
+    const page = (await wiki.json())?.query?.pages?.[0];
     const src = page?.thumbnail?.source || '';
-    return src.startsWith('https://upload.wikimedia.org/') || src.startsWith('https://thumb.wikimedia.org/') ? src : '';
+    if (!page?.pageimage || !src.startsWith('https://thumb.wikimedia.org/')) return null;
+    const file = `File:${page.pageimage}`;
+    // Only pictures with a free licence on Commons, shown with their credit.
+    const meta = await fetch(
+      `https://commons.wikimedia.org/w/api.php?action=query&prop=imageinfo&iiprop=extmetadata&iiextmetadatafilter=Artist|LicenseShortName|LicenseUrl&format=json&formatversion=2&origin=*&titles=${encodeURIComponent(file)}`,
+      { signal },
+    );
+    if (!meta.ok) return null;
+    const m = (await meta.json())?.query?.pages?.[0]?.imageinfo?.[0]?.extmetadata;
+    const license = m?.LicenseShortName?.value || '';
+    if (!/^(CC |CC0|Public domain|PD)/i.test(license)) return null;
+    const artist = (m?.Artist?.value || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+    return {
+      src,
+      artist: artist.slice(0, 60) || 'Unknown author',
+      license,
+      page: `https://commons.wikimedia.org/wiki/${encodeURIComponent(file).replace(/%3A/, ':')}`,
+    };
   } catch {
-    return '';
+    return null;
   }
 }
 // Wiktionary's English "word of the day": one word and its English definition.
 export async function wordOfTheDay({ signal, date = new Date() } = {}) {
-  const key = `just-word-wotd4-${wotdKey(date)}`;
+  const key = `just-word-wotd8-${wotdKey(date)}`;
   try {
     const cached = JSON.parse(localStorage.getItem(key) || 'null');
     if (cached?.word) return cached;
@@ -92,7 +109,11 @@ export async function wordOfTheDay({ signal, date = new Date() } = {}) {
     const word = clean(titleEl?.firstChild?.nodeType === 3 ? titleEl.firstChild : titleEl?.querySelector('a, span, b') || titleEl);
     const definition = clean(doc.querySelector('#WOTD-rss-description li') || doc.querySelector('#WOTD-rss-description'));
     if (!word || !definition) return null;
-    const result = { word, definition: definition.slice(0, 220), image: await wordImage(word, signal) };
+    const result = {
+      word,
+      definition: definition.slice(0, 220),
+      image: await wordImage(word, signal),
+    };
     try {
       localStorage.setItem(key, JSON.stringify(result));
     } catch {}
@@ -100,6 +121,85 @@ export async function wordOfTheDay({ signal, date = new Date() } = {}) {
   } catch {
     return null;
   }
+}
+// Swedish: a word from Wiktionary's Parole frequency list (common, but past the very basic),
+// with its English definition from Wiktionary.
+const SV_LIST = 'Wiktionary:Frequency_lists/Swedish_Parole_corpus/1-5000';
+async function swedishWordList(signal) {
+  const key = 'just-word-svlist-v1';
+  try {
+    const cached = JSON.parse(localStorage.getItem(key) || 'null');
+    if (Array.isArray(cached) && cached.length > 500) return cached;
+  } catch {}
+  const response = await fetch(
+    `https://en.wiktionary.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&titles=${SV_LIST}&format=json&formatversion=2&origin=*`,
+    { signal },
+  );
+  if (!response.ok) return [];
+  const text = (await response.json())?.query?.pages?.[0]?.revisions?.[0]?.slots?.main?.content || '';
+  const words = [];
+  let from = 0;
+  for (const part of text.split(/^==\s*(\d+)\s*-\s*\d+\s*==\s*$/m)) {
+    if (/^\d+$/.test(part)) {
+      from = Number(part);
+      continue;
+    }
+    if (from < 600) continue; // skip the very basic words
+    for (const m of part.matchAll(/\[\[([^\]|#:]+)\]\]|\{\{l\|sv\|([^}|]+)\}\}/g)) {
+      const w = (m[1] || m[2]).trim();
+      if (/^[a-zåäöé]{4,}$/.test(w)) words.push(w);
+    }
+  }
+  const unique = [...new Set(words)];
+  try {
+    localStorage.setItem(key, JSON.stringify(unique));
+  } catch {}
+  return unique;
+}
+async function swedishDefinition(word, signal) {
+  try {
+    const response = await fetch(
+      `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(word)}`,
+      { signal },
+    );
+    if (!response.ok) return '';
+    const entries = (await response.json())?.sv || [];
+    const doc = new DOMParser();
+    for (const entry of entries) {
+      for (const d of entry.definitions || []) {
+        const text = (doc.parseFromString(d.definition || '', 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim();
+        // Inflected forms ("plural of ...") are not useful as a word of the day.
+        if (text && !/^((definite|indefinite|singular|plural|past|present|masculine|feminine|neuter|common|comparative|superlative|genitive|supine|participle|passive|active|imperative|indicative|subjunctive|and|or|,|;|\s)+)$/i.test(text) && !/\b(inflection|plural|definite|past|present|supine|participle|genitive|comparative|superlative|form|indefinite)\b.{0,40}\bof\b/i.test(text)) {
+          return text.slice(0, 220);
+        }
+      }
+    }
+  } catch {}
+  return '';
+}
+export async function swedishWordOfTheDay({ signal, date = new Date(), skip = () => false } = {}) {
+  const key = `just-word-wotd-sv3-${wotdKey(date)}`;
+  try {
+    const cached = JSON.parse(localStorage.getItem(key) || 'null');
+    if (cached?.word && !skip(cached.word)) return cached;
+  } catch {}
+  try {
+    const list = await swedishWordList(signal);
+    if (!list.length) return null;
+    const seed = [...wotdKey(date)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+    for (let i = 0; i < 12; i++) {
+      const word = list[(seed + i * 7919) % list.length];
+      if (skip(word)) continue;
+      const definition = await swedishDefinition(word, signal);
+      if (!definition) continue;
+      const result = { word, definition, image: null };
+      try {
+        localStorage.setItem(key, JSON.stringify(result));
+      } catch {}
+      return result;
+    }
+  } catch {}
+  return null;
 }
 export const speechLanguage = (lang) => (lang === 'sv' ? 'sv-SE' : 'en-US');
 export const ttsURL = (text, lang) =>

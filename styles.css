@@ -4533,3 +4533,237 @@ select,
   border: 1px solid var(--primary);
   border-left: 0;
 }
+
+.wotd-fig {
+  margin: 0;
+}
+
+.wotd-fig figcaption {
+  margin-top: 4px;
+  font-family: var(--font-narrow);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+
+.wotd-fig figcaption a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.wotd-fig {
+  display: block;
+}
+
+.credits {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.credits li {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.credits li > span:first-child {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+
+.credits a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+/* Credits: plain footer text, not a card */
+.credits {
+  display: grid;
+  gap: 4px;
+  margin: 24px 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.credits p {
+  margin: 0;
+  font-family: var(--font-narrow);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+
+.credits a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.settings-page {
+  padding-bottom: 24px;
+}
+
+figure.wotd-fig {
+  margin: 0;
+}
+
+.wotd-fig figcaption {
+  margin-top: 4px;
+  overflow: hidden;
+  font-family: var(--font-narrow);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+/* Swapping the word fades the content, never the card */
+.wotd.is-swapping {
+  animation: none;
+}
+
+.wotd.is-swapping > * {
+  animation: mo-fade .3s ease-out backwards;
+}
+
+/* Phonetic line is hidden for now; delete this rule to show it again */
+#dictionary-phonetic,
+.detail-pron:has(> #dictionary-phonetic:only-child) {
+  display: none !important;
+}
+
+/* Detail tags share one height, size and radius */
+.detail-meta > .badge,
+.detail-meta > .tag {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-8);
+  font-family: var(--font);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* Same-page re-renders (swiping the spotlight card) stay still */
+.no-enter #main *,
+.no-enter #wotd-slot {
+  animation: none !important;
+}
+
+.wotd-row > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.wotd-word {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.wotd-actions {
+  flex: none;
+  gap: 4px;
+}
+
+.spot::before,
+.spot::after {
+  border-radius: var(--radius-8);
+}
+
+/* Word of the day: pronunciation beside the word, actions along the bottom */
+.wotd-row {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.wotd-row .wotd-word {
+  flex: 0 1 auto;
+}
+
+.wotd-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.wotd-actions .btn {
+  width: 100%;
+  height: 44px;
+}
+
+.wotd-actions .btn-ghost {
+  background: var(--fill-secondary, var(--accent-soft));
+}
+
+/* Tab bar: tighter, with only the device's own bottom inset below the labels */
+:root {
+  --nav-safe-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  --nav-height: calc(56px + var(--nav-safe-bottom));
+}
+
+.bottom-nav {
+  padding: 4px 0 var(--nav-safe-bottom);
+}
+
+/* Inflection: plain label/value rows, no nested boxes */
+.detail-section .inflection {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.detail-section .inflection-row {
+  display: block;
+  padding: 0;
+  margin: 0;
+}
+
+.detail-section .inflection-row .pos {
+  display: none;
+}
+
+.detail-section .inflection-row + .inflection-row {
+  margin-top: 16px;
+}
+
+.detail-section .inflection dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+  margin: 0;
+  padding: 0;
+}
+
+.detail-section .inflection dl>div {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.detail-section .inflection dt {
+  margin: 0 0 2px;
+  font-family: var(--font-narrow);
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.detail-section .inflection dd {
+  margin: 0;
+  font-size: 18px;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
