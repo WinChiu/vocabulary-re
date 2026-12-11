@@ -1224,15 +1224,21 @@ root.addEventListener('input', (event) => {
     const hint = root.querySelector('#lemma-hint');
     if (hint) hint.textContent = lemmaHint(el.value);
   }
-  if (el.name === 'search') {
-    const pos = el.selectionStart;
-    state.filters.search = el.value;
-    render();
-    const next = root.querySelector('[name="search"]');
-    next.focus();
-    next.setSelectionRange(pos, pos);
-  }
+  // While an IME (e.g. Zhuyin) is composing, re-rendering would recreate the
+  // input and cut the composition off; wait for compositionend instead.
+  if (el.name === 'search' && !event.isComposing) applySearch(el);
 });
+root.addEventListener('compositionend', (event) => {
+  if (event.target.name === 'search') applySearch(event.target);
+});
+function applySearch(el) {
+  const pos = el.selectionStart;
+  state.filters.search = el.value;
+  render();
+  const next = root.querySelector('[name="search"]');
+  next.focus();
+  next.setSelectionRange(pos, pos);
+}
 document.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]')) return;
   if (

@@ -11,7 +11,9 @@ export function watchKeyboardViewport() {
       const editing=input?.matches('input:not([type="checkbox"]):not([type="file"]),textarea,[contenteditable="true"]');
       const inset=Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop);
       const open=editing&&viewport.scale===1&&inset>100;
+      const was=document.documentElement.classList.contains('keyboard-open');
       document.documentElement.classList.toggle('keyboard-open',!!open);
+      if(open&&!was&&document.querySelector('.review-wrap'))window.scrollTo(0,0);
       document.documentElement.style.setProperty('--keyboard-inset',open?`${Math.round(inset)}px`:'0px');
     });
   };

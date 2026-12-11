@@ -4912,3 +4912,39 @@ figure.wotd-fig {
 .spot-peek .spot-face {
   flex: 1;
 }
+
+/* Review dock rides above the on-screen keyboard (iOS keeps the layout viewport tall) */
+.review-dock {
+  bottom: var(--keyboard-inset, 0px);
+}
+
+.keyboard-open .review-dock {
+  padding-bottom: 12px;
+}
+
+/* Keyboard open: the review page shrinks to the space above the keyboard, so the
+   card content stays visible and the dock sits right on top of the keyboard */
+.keyboard-open .review-wrap {
+  height: calc(100dvh - var(--keyboard-inset));
+  min-height: 0;
+  padding-bottom: calc(var(--dock-h) + 8px);
+}
+
+.keyboard-open .review-wrap > .review-card {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Raised above the keyboard, the dark bar continues down behind it */
+.keyboard-open .review-dock::after,
+.keyboard-open #card-form > .form-actions::after,
+.keyboard-open .import-preview > .form-actions::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 100vh;
+  background: var(--primary-deep);
+  pointer-events: none;
+}
