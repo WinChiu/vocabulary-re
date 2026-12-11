@@ -5,7 +5,6 @@ import {
   sensesOf,
   inflectedForms,
   inflectionCells,
-  statsOf,
 } from './core.js';
 const irregular = {
   be: ['am', 'is', 'are', 'was', 'were', 'been', 'being'],
@@ -102,40 +101,17 @@ export function clozeFor(card, language = 'en', pick = 0) {
     ? options[Math.min(Math.floor(pick * options.length), options.length - 1)]
     : null;
 }
-// Smart mix: pick the practice type that suits a card's progress. `pick` is a
-// number in [0, 1) used only when several modes are equally suitable.
-export function modeFor(card, language = 'en', pick = 0) {
-  const s = statsOf(card);
-  const hasCloze = !!clozeFor(card, language);
-  if (s.state === 'NEW' || !s.success_streak) return 'flip_en';
-  if (s.success_streak === 1) return 'flip_zh';
-  if (s.success_streak === 2) return hasCloze ? 'fill_blank' : 'spelling';
-  const options = [
-    ...(hasCloze ? ['fill_blank'] : []),
-    'spelling',
-    ...(language === 'sv' && inflectionCells(card).length ? ['inflection'] : []),
-  ];
-  return options[Math.min(Math.floor(pick * options.length), options.length - 1)];
-}
 export class ReviewSession {
   constructor(cards, mode, language = 'en', random = Math.random) {
     this.cards = structuredClone(cards);
-    this.baseMode = mode;
+    this.mode = mode;
     this.language = language;
     this.index = 0;
     this.results = [];
     this.wrong = false;
     this.revealed = false;
     this.picks = cards.map(() => [random(), random()]);
-    this.modes =
-      mode === 'auto'
-        ? cards.map((c, i) => modeFor(c, language, this.picks[i][0]))
-        : cards.map(() => mode);
     this.wrongForm = false;
-  }
-  get mode() {
-    if (!this.modes.length) return this.baseMode;
-    return this.modes[Math.min(this.index, this.modes.length - 1)];
   }
   get card() {
     return this.cards[this.index];

@@ -17,6 +17,7 @@ export function watchKeyboardViewport() {
       && (isEditing() || root.classList.contains('keyboard-open'));
     root.classList.toggle('keyboard-open', open);
     root.style.setProperty('--keyboard-inset', open ? `${Math.max(0, layoutHeight - visibleBottom)}px` : '0px');
+    if (open) root.style.setProperty('--keyboard-viewport-bottom', `${visibleBottom}px`);
   };
   const update = () => {
     cancelAnimationFrame(frame);

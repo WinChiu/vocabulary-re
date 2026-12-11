@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCard, sensesOf, filterCards, initialStats } from '../js/core.js';
+import { validateCard, sensesOf, filterCards, initialStats, modeAvailable } from '../js/core.js';
 import { clozeFor, clozeOptions, ReviewSession, forms, highlight } from '../js/review.js';
 import { prepareImport } from '../js/import.js';
 import * as views from '../js/views.js';
@@ -113,7 +113,7 @@ test('inflection tables are validated, feed matching, and render labelled', asyn
   assert.equal(validateCard({ ...noun, inflection: { 'n.': { gender: 'den' } } }).value.inflection['n.'], undefined);
 });
 test('inflection drill asks one table cell and checks it exactly', async () => {
-  const { inflectionCells, modeAvailable } = await import('../js/core.js');
+  const { inflectionCells } = await import('../js/core.js');
   const c = card({ word_en: 'säga', senses: [{ pos: 'v.', meaning_zh: '說', example_en: ['Vad säger du?'] }],
     inflection: { 'v.': { present: 'säger', past: 'sa/sade', supine: 'sagt' } } });
   assert.deepEqual(inflectionCells(c).map((x) => x.key), ['present', 'past', 'supine']);
@@ -170,42 +170,14 @@ import { hasMeaning, needsCompletion, todayCounts } from '../js/core.js';
   });
 }
 
-import { modeFor } from '../js/review.js';
-{
-  const withStreak = (o, streak, state = 'LEARNING') => card({ ...o, review_stats: { ...initialStats(), state, success_streak: streak } });
-  test('modeFor picks practice type from progress', () => {
-    assert.equal(modeFor(card(), 'en', 0), 'flip_en');
-    assert.equal(modeFor(withStreak({}, 0), 'en', 0), 'flip_en');
-    assert.equal(modeFor(withStreak({}, 2, 'NEW'), 'en', 0), 'flip_en');
-    assert.equal(modeFor(withStreak({}, 1), 'en', 0), 'flip_zh');
-    assert.equal(modeFor(withStreak({ example_en: ['We wander far.'] }, 2), 'en', 0), 'fill_blank');
-    assert.equal(modeFor(withStreak({ example_en: ['Nothing here.'] }, 2), 'en', 0), 'spelling');
-    assert.equal(modeFor(withStreak({ example_en: [] }, 2), 'en', 0), 'spelling');
-    assert.equal(modeFor(withStreak({ word_en: 'give up', example_en: ['Never give up.'] }, 3), 'en', 0), 'spelling');
-    assert.equal(modeFor(withStreak({}, 3), 'en', 0), 'fill_blank');
-    assert.equal(modeFor(withStreak({}, 3), 'en', 0.99), 'spelling');
-    const sv = withStreak({ word_en: 'säga', example_en: ['Vad säger du?'], inflection: { 'v.': { present: 'säger' } }, senses: [{ pos: 'v.', meaning_zh: '說', example_en: ['Vad säger du?'] }] }, 4);
-    assert.deepEqual([0, 0.5, 0.99].map((p) => modeFor(sv, 'sv', p)), ['fill_blank', 'spelling', 'inflection']);
-    assert.notEqual(modeFor(withStreak({ senses: undefined }, 5), 'sv', 0.99), 'inflection');
-  });
-  test('auto ReviewSession assigns a real mode per card and records under it', () => {
-    const cards = [card({ id: 'a' }), withStreak({ id: 'b' }, 1), withStreak({ id: 'c' }, 2)];
-    const r = new ReviewSession(cards, 'auto', 'en', () => 0);
-    assert.equal(r.baseMode, 'auto');
-    assert.deepEqual(r.modes, ['flip_en', 'flip_zh', 'fill_blank']);
-    assert.equal(r.mode, 'flip_en');
-    r.finishCard(true);
-    assert.equal(r.mode, 'flip_zh');
-    assert.equal(r.cards[0].review_stats.mode_stats.flip_en.attempts, 0.5);
-    r.finishCard(true);
-    assert.equal(r.mode, 'fill_blank');
-    r.finishCard(true);
-    assert.equal(r.done, true);
-    assert.equal(r.mode, 'fill_blank');
-    assert.equal(r.cards[2].review_stats.mode_stats.fill_blank.attempts, 1);
-    assert.equal('auto' in initialStats().mode_stats, false);
-    const fixed = new ReviewSession(cards, 'spelling', 'en', () => 0);
-    assert.equal(fixed.mode, 'spelling');
-    assert.equal(fixed.baseMode, 'spelling');
-  });
-}
+test('ReviewSession keeps the selected mode and records every card under it', () => {
+  const cards = [card({ id: 'a' }), card({ id: 'b' })];
+  const session = new ReviewSession(cards, 'spelling', 'en', () => 0);
+  assert.equal(session.mode, 'spelling');
+  session.finishCard(true);
+  assert.equal(session.mode, 'spelling');
+  session.finishCard(true);
+  assert.equal(session.done, true);
+  assert.deepEqual(session.cards.map(c => c.review_stats.mode_stats.spelling.attempts), [1, 1]);
+  assert.equal(modeAvailable('auto', 'en'), false);
+});

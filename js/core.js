@@ -1,14 +1,14 @@
 export const MODES = {
-  auto: 'Smart mix',
   flip_en: 'Flip card · Word → ZH',
   flip_zh: 'Flip card · ZH → Word',
   spelling: 'Spelling',
   fill_blank: 'Cloze',
   inflection: 'Inflection drill',
 };
+export const DEFAULT_REVIEW_MODE = 'flip_en';
 // Modes only offered for some languages (inflection tables are Swedish-only).
 export const modeAvailable = (mode, language) =>
-  mode !== 'inflection' || language === 'sv';
+  Object.hasOwn(MODES, mode) && (mode !== 'inflection' || language === 'sv');
 export const LANGUAGES = {
   en: { name: 'English', collection: 'cards', speech: 'en-US' },
   sv: { name: 'Svenska', collection: 'cards_sv', speech: 'sv-SE' },
@@ -50,9 +50,7 @@ export function initialStats() {
     last_reviewed_at: null,
     last_wrong_at: null,
     mode_stats: Object.fromEntries(
-      Object.keys(MODES)
-        .filter((m) => m !== 'auto')
-        .map((m) => [m, { attempts: 0, correct: 0 }]),
+      Object.keys(MODES).map((m) => [m, { attempts: 0, correct: 0 }]),
     ),
   };
 }

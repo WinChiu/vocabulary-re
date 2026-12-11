@@ -1378,7 +1378,7 @@ main#main {
   color: color-mix(in srgb, var(--primary) 75%, var(--popover));
 }
 
-#answer-form {
+.answer-content {
   display: grid;
   justify-items: center;
   gap: 12px;
@@ -1387,8 +1387,43 @@ main#main {
   max-width: 570px;
 }
 
-#answer-form .review-example {
+.answer-content .review-example {
+  width: 100%;
   margin: 0;
+  min-height: 52px;
+  text-wrap: balance;
+}
+
+.answer-content .answer-status {
+  min-height: 40px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.answer-content .answer-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+}
+
+.answer-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 300px);
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.answer-actions .btn {
+  padding-inline: 8px;
+  white-space: normal;
+}
+
+.answer-actions [data-action="next-card"] {
+  grid-column: 1 / -1;
 }
 
 .review-card .answer-input {
@@ -1404,9 +1439,10 @@ main#main {
 }
 
 .review-card .answer-input.blank {
-  width: min(100%, 8ch);
+  width: min(100%, max(8ch, var(--answer-width, 0ch)));
   min-height: 24px;
   padding: 0 3px 1px;
+  font-size: 16px;
   line-height: 1.15;
   vertical-align: baseline;
 }
@@ -2794,7 +2830,6 @@ built in markup */
 }
 
 .review-card #answer-feedback {
-  min-height: 24px;
   margin: 0;
 }
 
@@ -3652,13 +3687,20 @@ textarea:focus-visible,
 }
 
 .review-wrap {
-  --dock-h: 84px;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
   max-width: none;
-  padding-bottom: calc(var(--dock-h) + 16px + env(safe-area-inset-bottom));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
   box-sizing: border-box;
+}
+
+.review-wrap:has(.review-dock) {
+  padding-bottom: calc(100px + env(safe-area-inset-bottom));
+}
+
+.keyboard-open .review-wrap:not(:has(.review-dock)) {
+  min-height: var(--keyboard-viewport-bottom, 100dvh);
 }
 
 .review-wrap > .review-card {
@@ -4226,12 +4268,11 @@ dialog form[method="dialog"] .form-actions {
 }
 
 /* Review */
-.step-bar span.done,
-.step-bar span.current {
+.review-wrap:not(:has(.review-card.revealed)) .step-bar :is(.done, .current) {
   transform-origin: left;
   animation: mo-fill .4s ease-out backwards;
 }
-.review-card {
+.review-card:not(.revealed) {
   animation: mo-pop .28s cubic-bezier(.2, .7, .2, 1) backwards;
 }
 /* Sheets and dialogs */

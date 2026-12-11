@@ -33,7 +33,7 @@ The server binds only to localhost. Open `http://127.0.0.1:4187/?auth_bypass=1` 
 - `?add=1` opens quick add on load; `?add=lagom` pre-fills the word. Use it from a bookmark or an iOS Shortcut. The app is an installable PWA (manifest, icons, network-first service worker); the manifest has an "Add word" shortcut.
 - Library: search, filters, 15-item pages, star, detail (pronunciation, edit, delete), CSV import.
 - Settings: account and sign-out. The chosen language persists locally.
-- Review modes: Smart mix (default; picks flip, cloze, spelling or inflection per word from its progress), EN → ZH, ZH → EN, spelling, single-word cloze, and Swedish inflection drill. Failed answers remain failures even after a successful retry. Results are saved only at session completion; confirmed early exit discards the session.
+- Review modes: Word → ZH (default), ZH → Word, spelling, single-word cloze, and Swedish inflection drill. Failed answers remain failures even after a successful retry. Results are saved only at session completion; confirmed early exit discards the session.
 - Design: ZevHei TC (SIL OFL, bundled in `fonts/`) with the component styles in `css/ui.css`, modelled on the grocery-store design system.
 
 ## Firebase setup

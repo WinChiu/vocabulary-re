@@ -8,6 +8,7 @@ import {
   sensesOf,
   inflectionCells,
   modeAvailable,
+  DEFAULT_REVIEW_MODE,
   normalize,
   hasMeaning,
   todayCounts,
@@ -58,7 +59,7 @@ const state = {
     category: 'ALL',
     limit: 10,
     due: true,
-    mode: 'auto',
+    mode: DEFAULT_REVIEW_MODE,
   },
   filters: defaultFilters(),
   libraryFiltersOpen: false,
@@ -510,9 +511,10 @@ async function remove(id) {
 function startReview() {
   candidates();
   if (!state.available.length) {
-    toast('No cards match these settings. Try a different filter.');
+    openPractice();
     return;
   }
+  if (practiceDialog.open) practiceDialog.close();
   state.session = new ReviewSession(
     shuffle(state.available).slice(0, state.settings.limit),
     state.settings.mode,
@@ -551,8 +553,12 @@ function answer(form) {
   const session = state.session;
   if (session.revealed || state.busy) return;
   const input = form.querySelector('input');
-  if (!input.value.trim()) return;
-  const feedback = document.querySelector('#answer-feedback');
+  const feedback = form.querySelector('#answer-feedback');
+  if (!input.value.trim()) {
+    input.setAttribute('aria-invalid', 'true');
+    feedback.textContent = 'Enter an answer first.';
+    return;
+  }
   if (session.check(input.value)) {
     state.busy = true;
     input.classList.add('correct');
@@ -629,7 +635,7 @@ async function setLanguage(language) {
   }
   state.language = language;
   if (!modeAvailable(state.settings.mode, state.language))
-    state.settings.mode = 'auto';
+    state.settings.mode = DEFAULT_REVIEW_MODE;
   try {
     localStorage.setItem('just-word-language-mode', state.language);
   } catch {}
@@ -887,7 +893,7 @@ function applySetting(name, value, checked) {
         : name === 'limit'
           ? Number(value)
           : value;
-  if (f.type === 'phrase' && ['fill_blank', 'inflection'].includes(f.mode)) f.mode = 'auto';
+  if (f.type === 'phrase' && ['fill_blank', 'inflection'].includes(f.mode)) f.mode = DEFAULT_REVIEW_MODE;
 }
 function refreshPractice() {
   render();
@@ -901,10 +907,8 @@ function openPractice() {
 practiceDialog.addEventListener('click', (event) => {
   const t = event.target;
   if (t === practiceDialog || t.closest('[data-practice="close"]')) practiceDialog.close();
-  else if (t.closest('[data-practice="start"]')) {
-    practiceDialog.close();
-    startReview();
-  } else if (t.closest('[data-limit]')) {
+  else if (t.closest('[data-practice="start"]')) startReview();
+  else if (t.closest('[data-limit]')) {
     applySetting('limit', t.closest('[data-limit]').dataset.limit);
     refreshPractice();
   } else if (t.closest('[data-set]')) {
@@ -1201,9 +1205,23 @@ function lemmaHint(value) {
     ? `Looks like a form of “${owner.word_en}”. Consider editing that word and adding “${value.trim()}” to its forms.`
     : '';
 }
+const clozeTextMeasure = document.createElement('canvas').getContext('2d');
 root.addEventListener('input', (event) => {
   const el = event.target;
-  if (el.name === 'word_en' && el.closest('#card-form')) {
+  if (el.id === 'answer') {
+    if (el.classList.contains('blank') && clozeTextMeasure) {
+      const style = getComputedStyle(el);
+      clozeTextMeasure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const width = Math.ceil(clozeTextMeasure.measureText(el.value).width + padding + 8);
+      el.style.setProperty('--answer-width', `${width}px`);
+    }
+    if (el.hasAttribute('aria-invalid')) {
+      el.removeAttribute('aria-invalid');
+      el.classList.remove('wrong');
+      el.form.querySelector('#answer-feedback').textContent = '';
+    }
+  } else if (el.name === 'word_en' && el.closest('#card-form')) {
     const hint = root.querySelector('#lemma-hint');
     if (hint) hint.textContent = lemmaHint(el.value);
   }
@@ -1215,7 +1233,8 @@ document.addEventListener('keydown', (event) => {
     state.page === 'review' &&
     !state.session.mode.startsWith('flip') &&
     state.session.revealed &&
-    !state.busy
+    !state.busy &&
+    !event.target.closest?.('button, a[href], input, select, textarea, [contenteditable]')
   ) {
     event.preventDefault();
     finishCard(false);

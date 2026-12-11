@@ -10,6 +10,7 @@ import {
   GENDERS,
   modeAvailable,
   hasMeaning,
+  inflectionCells,
 } from './core.js';
 import { acceptedForms, highlight } from './review.js';
 const pos = (p) => (p ? `<span class="pos">${e(p)}</span>` : '');
@@ -148,7 +149,18 @@ export function practiceView(state) {
   const modeOptions = Object.entries(MODES)
     .filter(([k]) => modeAvailable(k, state.language))
     .map(([k, v]) => [k, v, ['fill_blank', 'inflection'].includes(k) && f.type === 'phrase']);
-  return `<form id="practice-form"><div class="quick-head"><h2 id="practice-title">Practice options</h2><span class="quick-lang">${state.available.length} words match</span><button type="button" class="btn btn-ghost btn-icon" data-practice="close" aria-label="Close">${icon('x')}</button></div>${select('mode', 'Practice mode', modeOptions, f.mode)}<div class="field">Session size<div class="segmented segmented-block" role="group" aria-label="Session size">${[10, 15, 20, 25].map((n) => `<button type="button" class="segment" data-limit="${n}" aria-pressed="${f.limit === n}">${n}</button>`).join('')}</div></div><details class="practice-more" ${state.practiceMoreOpen ? 'open' : ''}><summary><span>Filters</span>${icon('chevron-down')}</summary><div class="practice-filters">${segmentField('type', 'Type', [['word', 'Words'], ['phrase', 'Phrases']], f.type)}${segmentField('starred', 'Scope', [['false', 'All'], ['true', 'Starred']], String(f.starred))}${segmentField('status', 'Status', [['ALL', 'All'], ['NEW', 'New'], ['LEARNING', 'Learning'], ['MASTERED', 'Mastered']], f.status)}${select('category', 'Category', categoryOptions(state.cards), f.category)}<label class="check-label"><input type="checkbox" name="due" ${f.due ? 'checked' : ''} ${f.status === 'NEW' ? 'disabled' : ''}><span>Due only</span></label></div></details>${state.excluded ? `<p class="quick-status">${state.excluded} without ${f.mode === 'inflection' ? 'an inflection table' : 'a cloze example'} left out.</p>` : ''}<div class="form-actions"><button type="button" class="btn btn-primary" data-practice="start">Start review</button></div></form>`;
+  const canStart = state.available.length > 0;
+  let notice = '';
+  if (!canStart) {
+    const needsInflections = f.mode === 'inflection' && !state.cards.some((c) => inflectionCells(c).length);
+    notice = needsInflections
+      ? 'Add inflection forms to a Swedish word, or choose another practice mode.'
+      : 'No words match these settings. Change the mode or filters.';
+  } else if (state.excluded) {
+    const missing = f.mode === 'inflection' ? 'an inflection table' : 'a cloze example';
+    notice = `${state.excluded} without ${missing} left out.`;
+  }
+  return `<form id="practice-form"><div class="quick-head"><h2 id="practice-title">Practice options</h2><span class="quick-lang">${state.available.length} words match</span><button type="button" class="btn btn-ghost btn-icon" data-practice="close" aria-label="Close">${icon('x')}</button></div>${select('mode', 'Practice mode', modeOptions, f.mode)}<div class="field">Session size<div class="segmented segmented-block" role="group" aria-label="Session size">${[10, 15, 20, 25].map((n) => `<button type="button" class="segment" data-limit="${n}" aria-pressed="${f.limit === n}">${n}</button>`).join('')}</div></div><details class="practice-more" ${state.practiceMoreOpen ? 'open' : ''}><summary><span>Filters</span>${icon('chevron-down')}</summary><div class="practice-filters">${segmentField('type', 'Type', [['word', 'Words'], ['phrase', 'Phrases']], f.type)}${segmentField('starred', 'Scope', [['false', 'All'], ['true', 'Starred']], String(f.starred))}${segmentField('status', 'Status', [['ALL', 'All'], ['NEW', 'New'], ['LEARNING', 'Learning'], ['MASTERED', 'Mastered']], f.status)}${select('category', 'Category', categoryOptions(state.cards), f.category)}<label class="check-label"><input type="checkbox" name="due" ${f.due ? 'checked' : ''} ${f.status === 'NEW' ? 'disabled' : ''}><span>Due only</span></label></div></details>${notice ? `<p class="quick-status" role="status">${notice}</p>` : ''}<div class="form-actions"><button type="button" class="btn btn-primary" data-practice="start" ${canStart ? '' : 'disabled'}>Start review</button></div></form>`;
 }
 export const wotdInner = (w) =>
   `<div class="wotd-row"><strong class="wotd-word">${e(w.word)}</strong>${button('speak-wotd', icon('volume'), 'btn btn-ghost btn-icon', `data-word="${e(w.word)}" aria-label="Play pronunciation" title="Play pronunciation"`)}</div><p class="wotd-def">${e(w.definition)}</p>${w.image?.src ? `<figure class="wotd-fig"><a href="${e(w.image.page)}" target="_blank" rel="noopener noreferrer" aria-label="Picture source and licence"><img class="wotd-img" src="${e(w.image.src)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a><figcaption>${e(w.image.artist)} · ${e(w.image.license)} · Wikimedia Commons</figcaption></figure>` : ''}<div class="wotd-actions">${button('next-wotd', 'Another word', 'btn btn-secondary')}${button('add-wotd', 'Add', 'btn btn-secondary', `data-word="${e(w.word)}" aria-label="Add ${e(w.word)}"`)}</div>`;
@@ -228,30 +240,30 @@ export function importView(state) {
   const p = state.importPreview;
   return `<div class="narrow full-bleed detail-page import-page"><div class="detail-top">${button('library', icon('chevron-left'), 'btn btn-ghost btn-icon', 'aria-label="Back to library"')}<strong class="top-title">Import CSV</strong>${button('help-import', icon('help-circle'), 'btn btn-ghost btn-icon', 'aria-label="About CSV import"')}</div><section class="card detail-section import-card"><label class="upload-area">${icon('file-type-csv')}<strong>Choose CSV file</strong><input id="csv-file" type="file" accept=".csv,text/csv"></label><a href="./examples/words.csv" download class="btn btn-secondary btn-block">${icon('download')}Download sample CSV</a></section>${p ? `<section class="import-preview"><h2>One last look</h2><p>${p.entries.length} rows · <strong>${p.valid.length} ready</strong> · ${p.duplicates} duplicates · ${p.invalid} invalid</p><div class="import-rows">${p.entries.map((r) => `<div><span><strong>${e(r.value.word_en || `Row ${r.row}`)}</strong><small>${e(r.value.category || 'Uncategorized')}</small>${r.extra.length ? `<small>${r.extra.map(([k, v]) => `${e(k)}: ${e(v)}`).join(' · ')}</small>` : ''}</span><span class="${r.status === 'ready' ? 'success-text' : 'muted'}">${e(r.reason)}</span></div>`).join('')}</div><p id="import-error" class="form-error" role="alert"></p><div class="form-actions">${button('cancel-import', 'Cancel preview', 'btn btn-secondary')}${button('confirm-import', `Import ${p.valid.length} words`, 'btn btn-primary', p.valid.length ? '' : 'disabled')}</div></section>` : ''}</div>`;
 }
-const answerControls = (r) =>
-  !r.revealed
-    ? button('dont-know', 'I don’t know', 'btn btn-secondary btn-lg')
-    : '<span class="action-spacer" aria-hidden="true"></span>' + button('next-card', 'Continue', 'btn btn-primary btn-lg');
-
 const answerInput = (className = '', placeholder = '') =>
   `<input id="answer" name="answer" class="answer-input ${className}" aria-label="Your answer" aria-describedby="answer-feedback" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="${e(placeholder)}">`;
 
-function answerPrompt(r, prompt, answer) {
-  if (r.revealed) {
-    return `${prompt}<p id="answer-feedback" role="status">The answer is <strong>${e(answer)}</strong></p>`;
-  }
-  return `<form id="answer-form">
-    ${prompt}
-    <button type="submit" class="btn btn-primary">Check answer</button>
-    <p id="answer-feedback" role="status"></p>
-  </form>`;
+function answerContent(r, input) {
+  const actions = r.revealed
+    ? button('next-card', 'Continue', 'btn btn-primary')
+    : `${button('dont-know', 'I don’t know', 'btn btn-secondary')}
+       <button type="submit" class="btn btn-primary">Check answer</button>`;
+  const content = `
+    ${input}
+    <div class="answer-actions">${actions}</div>`;
+  return r.revealed
+    ? `<div class="answer-content">${content}<div class="answer-status" aria-hidden="true"></div></div>`
+    : `<form id="answer-form" class="answer-content">${content}<p class="answer-status" id="answer-feedback" role="status"></p></form>`;
 }
 
-function reviewLayout(r, card, controls, cardClass = '') {
+const revealedAnswer = (answer) =>
+  `<p class="answer-value" id="answer-feedback" role="status"><strong>${e(answer)}</strong></p>`;
+
+function reviewLayout(r, card, controls = '', cardClass = '') {
   return `<div class="review-wrap">
     ${reviewHeader(r)}
     <div class="review-card ${cardClass} ${r.revealed ? 'revealed' : ''}">${card}</div>
-    <div class="review-dock"><div class="review-controls">${controls}</div></div>
+    ${controls ? `<div class="review-dock"><div class="review-controls">${controls}</div></div>` : ''}
   </div>`;
 }
 
@@ -263,7 +275,10 @@ function drillView(state) {
   const prompt = `<h1>${e(c.word_en)}</h1>
     <p class="drill-meaning">${pos(d.pos)}${e(sensesOf(c).find((s) => s.pos === d.pos)?.meaning_zh || c.meaning_zh)}</p>
     <h2 class="prompt-meaning">${gender ? 'en or ett?' : `${e(d.label)}?`}</h2>`;
-  return reviewLayout(r, prompt + answerPrompt(r, r.revealed ? '' : answerInput('', gender ? 'en / ett' : ''), d.value), answerControls(r), 'drill');
+  const response = r.revealed
+    ? revealedAnswer(d.value)
+    : answerInput('', gender ? 'en / ett' : '');
+  return reviewLayout(r, prompt + answerContent(r, response), '', 'drill');
 }
 export function reviewView(state) {
   const r = state.session,
@@ -282,13 +297,14 @@ export function reviewView(state) {
     return reviewLayout(r, card, controls);
   }
 
-  const example = cloze
-    ? `${e(cloze.before)}${r.revealed ? `<strong>${e(cloze.answer)}</strong>` : answerInput('blank')}${e(cloze.after)}`
-    : e(r.example);
-  const prompt = `<p class="review-example">${example}</p>` + (!cloze && !r.revealed ? answerInput() : '');
-  const card = `<h2 class="prompt-meaning">${senseLine(sense)}</h2>`
-    + answerPrompt(r, prompt, cloze?.answer || c.word_en);
-  return reviewLayout(r, card, answerControls(r));
+  const prompt = `<h2 class="prompt-meaning">${senseLine(sense)}</h2>`;
+  if (cloze) {
+    const word = r.revealed ? `<strong>${e(cloze.answer)}</strong>` : answerInput('blank');
+    const example = `<p class="review-example" ${r.revealed ? 'id="answer-feedback" role="status"' : ''}>${e(cloze.before)}${word}${e(cloze.after)}</p>`;
+    return reviewLayout(r, prompt + answerContent(r, example));
+  }
+
+  return reviewLayout(r, prompt + answerContent(r, r.revealed ? revealedAnswer(c.word_en) : answerInput()));
 }
 export function resultView(state) {
   const r = state.session,

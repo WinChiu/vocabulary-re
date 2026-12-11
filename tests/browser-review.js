@@ -38,7 +38,7 @@ async (page) => {
   await page.getByRole('button',{name:'Start today’s review',exact:true}).last().click();
   await check(page.locator('.blank').isVisible(),'Cloze renders a blank');
   await page.getByRole('button',{name:'I don’t know',exact:false}).click();
-  await check(page.locator('#answer-feedback').textContent().then(t=>t.includes('The answer is')),'Cloze reveal answer');
+  await check(page.locator('.review-example#answer-feedback strong').textContent().then(Boolean),'Cloze reveals the answer in the sentence');
   const before=await page.locator('.review-progress').textContent();
   await page.keyboard.press('Enter');
   await check(page.locator('.review-progress').textContent().then(t=>t!==before),'Enter advances revealed card');
@@ -50,8 +50,8 @@ async (page) => {
   await check(page.getByRole('combobox',{name:'Practice mode',exact:true}).inputValue().then(v=>v==='flip_en'),'Phrases reset Cloze mode');
   await check(page.locator('option[value="fill_blank"]').evaluate(el=>el.disabled),'Phrases disable Cloze');
   await page.getByRole('combobox',{name:'Status',exact:true}).selectOption('LEARNING');
-  await page.getByRole('button',{name:'Start today’s review',exact:true}).last().click();
-  await check(page.locator('#toast').textContent().then(t=>t.includes('No cards match')),'No matching cards gives feedback');
+  await check(page.locator('#practice-dialog [data-practice="start"]').isDisabled(),'No matching cards disables Start');
+  await check(page.locator('#practice-dialog .quick-status').textContent().then(t=>t.includes('No words match')),'No matching cards gives feedback');
   await page.getByRole('combobox',{name:'Type',exact:true}).selectOption('word');
   await page.getByRole('combobox',{name:'Category',exact:true}).selectOption('ALL');
   await page.getByRole('combobox',{name:'Status',exact:true}).selectOption('ALL');
