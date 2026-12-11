@@ -148,7 +148,7 @@ export function practiceView(state) {
   const modeOptions = Object.entries(MODES)
     .filter(([k]) => modeAvailable(k, state.language))
     .map(([k, v]) => [k, v, ['fill_blank', 'inflection'].includes(k) && f.type === 'phrase']);
-  return `<form id="practice-form"><div class="quick-head"><h2 id="practice-title" tabindex="-1" autofocus>Practice options</h2><span class="quick-lang">${state.available.length} words match</span></div>${select('mode', 'Practice mode', modeOptions, f.mode)}<div class="field">Session size<div class="segmented segmented-block" role="group" aria-label="Session size">${[10, 15, 20, 25].map((n) => `<button type="button" class="segment" data-limit="${n}" aria-pressed="${f.limit === n}">${n}</button>`).join('')}</div></div><details class="practice-more" ${state.practiceMoreOpen ? 'open' : ''}><summary><span>Filters</span>${icon('chevron-down')}</summary><div class="practice-filters">${segmentField('type', 'Type', [['word', 'Words'], ['phrase', 'Phrases']], f.type)}${segmentField('starred', 'Scope', [['false', 'All'], ['true', 'Starred']], String(f.starred))}${segmentField('status', 'Status', [['ALL', 'All'], ['NEW', 'New'], ['LEARNING', 'Learning'], ['MASTERED', 'Mastered']], f.status)}${select('category', 'Category', categoryOptions(state.cards), f.category)}<label class="check-label"><input type="checkbox" name="due" ${f.due ? 'checked' : ''} ${f.status === 'NEW' ? 'disabled' : ''}><span>Due only</span></label></div></details>${state.excluded ? `<p class="quick-status">${state.excluded} without ${f.mode === 'inflection' ? 'an inflection table' : 'a cloze example'} left out.</p>` : ''}<div class="form-actions"><button type="button" class="btn btn-secondary" data-practice="close">Done</button><button type="button" class="btn btn-primary" data-practice="start">Start review</button></div></form>`;
+  return `<form id="practice-form"><div class="quick-head"><h2 id="practice-title">Practice options</h2><span class="quick-lang">${state.available.length} words match</span><button type="button" class="btn btn-ghost btn-icon" data-practice="close" aria-label="Close">${icon('x')}</button></div>${select('mode', 'Practice mode', modeOptions, f.mode)}<div class="field">Session size<div class="segmented segmented-block" role="group" aria-label="Session size">${[10, 15, 20, 25].map((n) => `<button type="button" class="segment" data-limit="${n}" aria-pressed="${f.limit === n}">${n}</button>`).join('')}</div></div><details class="practice-more" ${state.practiceMoreOpen ? 'open' : ''}><summary><span>Filters</span>${icon('chevron-down')}</summary><div class="practice-filters">${segmentField('type', 'Type', [['word', 'Words'], ['phrase', 'Phrases']], f.type)}${segmentField('starred', 'Scope', [['false', 'All'], ['true', 'Starred']], String(f.starred))}${segmentField('status', 'Status', [['ALL', 'All'], ['NEW', 'New'], ['LEARNING', 'Learning'], ['MASTERED', 'Mastered']], f.status)}${select('category', 'Category', categoryOptions(state.cards), f.category)}<label class="check-label"><input type="checkbox" name="due" ${f.due ? 'checked' : ''} ${f.status === 'NEW' ? 'disabled' : ''}><span>Due only</span></label></div></details>${state.excluded ? `<p class="quick-status">${state.excluded} without ${f.mode === 'inflection' ? 'an inflection table' : 'a cloze example'} left out.</p>` : ''}<div class="form-actions"><button type="button" class="btn btn-primary" data-practice="start">Start review</button></div></form>`;
 }
 export const wotdInner = (w) =>
   `<div class="wotd-row"><strong class="wotd-word">${e(w.word)}</strong>${button('speak-wotd', icon('volume'), 'btn btn-ghost btn-icon', `data-word="${e(w.word)}" aria-label="Play pronunciation" title="Play pronunciation"`)}</div><p class="wotd-def">${e(w.definition)}</p>${w.image?.src ? `<figure class="wotd-fig"><a href="${e(w.image.page)}" target="_blank" rel="noopener noreferrer" aria-label="Picture source and licence"><img class="wotd-img" src="${e(w.image.src)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a><figcaption>${e(w.image.artist)} · ${e(w.image.license)} · Wikimedia Commons</figcaption></figure>` : ''}<div class="wotd-actions">${button('next-wotd', 'Another word', 'btn btn-secondary')}${button('add-wotd', 'Add', 'btn btn-secondary', `data-word="${e(w.word)}" aria-label="Add ${e(w.word)}"`)}</div>`;
@@ -232,21 +232,63 @@ const answerControls = (r) =>
   !r.revealed
     ? button('dont-know', 'I don’t know', 'btn btn-secondary btn-lg')
     : '<span class="action-spacer" aria-hidden="true"></span>' + button('next-card', 'Continue', 'btn btn-primary btn-lg');
+
+const answerInput = (className = '', placeholder = '') =>
+  `<input id="answer" name="answer" class="answer-input ${className}" aria-label="Your answer" aria-describedby="answer-feedback" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="${e(placeholder)}">`;
+
+function answerPrompt(r, prompt, answer) {
+  if (r.revealed) {
+    return `${prompt}<p id="answer-feedback" role="status">The answer is <strong>${e(answer)}</strong></p>`;
+  }
+  return `<form id="answer-form">
+    ${prompt}
+    <button type="submit" class="btn btn-primary">Check answer</button>
+    <p id="answer-feedback" role="status"></p>
+  </form>`;
+}
+
+function reviewLayout(r, card, controls, cardClass = '') {
+  return `<div class="review-wrap">
+    ${reviewHeader(r)}
+    <div class="review-card ${cardClass} ${r.revealed ? 'revealed' : ''}">${card}</div>
+    <div class="review-dock"><div class="review-controls">${controls}</div></div>
+  </div>`;
+}
+
 function drillView(state) {
   const r = state.session,
     c = r.card,
     d = r.drill,
     gender = d.key === 'gender';
-  return `<div class="review-wrap">${reviewHeader(r)}<div class="review-card drill ${r.revealed ? 'revealed' : ''}"><h1>${e(c.word_en)}</h1><p class="drill-meaning">${pos(d.pos)}${e(sensesOf(c).find((s) => s.pos === d.pos)?.meaning_zh || c.meaning_zh)}</p><h2 class="prompt-meaning">${gender ? 'en or ett?' : `${e(d.label)}?`}</h2><p id="answer-feedback" role="status">${r.revealed ? `The answer is <strong>${e(d.value)}</strong>` : ''}</p></div><div class="review-dock">${r.revealed ? '' : `<form id="answer-form"><label class="sr-only" for="answer">Your answer</label><div class="answer-field"><input id="answer" name="answer" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${gender ? 'en / ett' : 'Type answer'}" ${r.revealed ? 'disabled' : ''}><button type="submit" class="answer-enter" aria-label="Check answer" ${r.revealed ? 'disabled' : ''}>${icon('corner-down-left')}</button></div></form>`}<div class="review-controls">${answerControls(r)}</div></div></div>`;
+  const prompt = `<h1>${e(c.word_en)}</h1>
+    <p class="drill-meaning">${pos(d.pos)}${e(sensesOf(c).find((s) => s.pos === d.pos)?.meaning_zh || c.meaning_zh)}</p>
+    <h2 class="prompt-meaning">${gender ? 'en or ett?' : `${e(d.label)}?`}</h2>`;
+  return reviewLayout(r, prompt + answerPrompt(r, r.revealed ? '' : answerInput('', gender ? 'en / ett' : ''), d.value), answerControls(r), 'drill');
 }
 export function reviewView(state) {
   const r = state.session,
     c = r.card;
   if (r.mode === 'inflection') return drillView(state);
-  const flip = r.mode.startsWith('flip'),
-    cloze = r.mode === 'fill_blank' ? r.cloze : null,
+  const cloze = r.mode === 'fill_blank' ? r.cloze : null,
     sense = cloze ? cloze.sense : r.sense;
-  return `<div class="review-wrap">${reviewHeader(r)}<div class="review-card ${r.revealed ? 'revealed' : ''}">${flip ? `<button class="flip-target" data-action="flip" aria-label="Reveal answer"><h1>${r.mode === 'flip_zh' && !r.revealed ? senseLine(sense) : e(c.word_en)}</h1>${r.revealed ? `<p class="meaning">${sensesOf(c).map(senseLine).join('<br>')}</p><p class="review-example">${e(r.example)}</p>` : ``}</button>` : `<h2 class="prompt-meaning">${senseLine(sense)}</h2><p class="review-example">${cloze ? `${e(cloze.before)}<span class="blank">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>${e(cloze.after)}` : e(r.example)}</p><p id="answer-feedback" role="status">${r.revealed ? `The answer is <strong>${e(cloze?.answer || c.word_en)}</strong>` : ''}</p>`}</div><div class="review-dock">${flip ? '' : `${r.revealed ? '' : `<form id="answer-form"><label class="sr-only" for="answer">Your answer</label><div class="answer-field"><input id="answer" name="answer" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type answer" ${r.revealed ? 'disabled' : ''}><button type="submit" class="answer-enter" aria-label="Check answer" ${r.revealed ? 'disabled' : ''}>${icon('corner-down-left')}</button></div></form>`}`}<div class="review-controls">${flip ? (r.revealed ? button('fail', icon('arrow-back-up') + 'I forgot', 'btn btn-secondary btn-lg') + button('pass', icon('check') + 'I knew it', 'btn btn-primary btn-lg') : '<span class="action-spacer" aria-hidden="true"></span>' + button('flip', 'Show answer ' + icon('refresh'), 'btn btn-primary btn-lg')) : !r.revealed ? button('dont-know', 'I don’t know', 'btn btn-secondary btn-lg') : '<span class="action-spacer" aria-hidden="true"></span>' + button('next-card', 'Continue', 'btn btn-primary btn-lg')}</div></div></div>`;
+  if (r.mode.startsWith('flip')) {
+    const card = `<button class="flip-target" data-action="flip" aria-label="Reveal answer">
+      <h1>${r.mode === 'flip_zh' && !r.revealed ? senseLine(sense) : e(c.word_en)}</h1>
+      ${r.revealed ? `<p class="meaning">${sensesOf(c).map(senseLine).join('<br>')}</p><p class="review-example">${e(r.example)}</p>` : ''}
+    </button>`;
+    const controls = r.revealed
+      ? button('fail', icon('arrow-back-up') + 'I forgot', 'btn btn-secondary btn-lg') + button('pass', icon('check') + 'I knew it', 'btn btn-primary btn-lg')
+      : '<span class="action-spacer" aria-hidden="true"></span>' + button('flip', 'Show answer ' + icon('refresh'), 'btn btn-primary btn-lg');
+    return reviewLayout(r, card, controls);
+  }
+
+  const example = cloze
+    ? `${e(cloze.before)}${r.revealed ? `<strong>${e(cloze.answer)}</strong>` : answerInput('blank')}${e(cloze.after)}`
+    : e(r.example);
+  const prompt = `<p class="review-example">${example}</p>` + (!cloze && !r.revealed ? answerInput() : '');
+  const card = `<h2 class="prompt-meaning">${senseLine(sense)}</h2>`
+    + answerPrompt(r, prompt, cloze?.answer || c.word_en);
+  return reviewLayout(r, card, answerControls(r));
 }
 export function resultView(state) {
   const r = state.session,

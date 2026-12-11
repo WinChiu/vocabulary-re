@@ -1378,28 +1378,41 @@ main#main {
   color: color-mix(in srgb, var(--primary) 75%, var(--popover));
 }
 
-.blank {
-  display: inline-block;
-  border-bottom-width: 2px;
-  border-bottom-style: solid;
-  border-bottom-color: color-mix(in srgb, var(--muted-foreground) 75%, var(--popover));
-  min-width: 65px;
+#answer-form {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  width: 100%;
+  max-width: 570px;
 }
 
-.review-card form {
-  margin-top: 24px;
-  width: 100%;
-  max-width: 420px;
+#answer-form .review-example {
+  margin: 0;
 }
 
-.review-card input {
-  width: 100%;
-  border-radius: var(--radius-8);
-  background: var(--background);
+.review-card .answer-input {
+  width: min(100%, 20ch);
+  min-height: 44px;
+  border: 0;
+  border-bottom: 2px solid var(--muted-foreground);
+  border-radius: 0;
+  background: transparent;
   text-align: center;
   font-size: 16px;
-  padding: 16px;
-  border: 1px solid color-mix(in srgb, var(--primary) 25%, var(--popover));
+  padding: 4px;
+}
+
+.review-card .answer-input.blank {
+  width: min(100%, 11ch);
+  min-height: 32px;
+  padding-block: 4px 0;
+  vertical-align: baseline;
+}
+
+.review-card .answer-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 1px var(--primary);
 }
 
 .review-card input.correct {
@@ -1411,13 +1424,6 @@ main#main {
   background: var(--background);
   animation: shake .3s;
   border-color: color-mix(in srgb, var(--destructive) 75%, var(--popover));
-}
-
-.review-card form>p {
-  min-height: 24px;
-  font-size: 11px;
-  color: color-mix(in srgb, var(--warn) 75%, var(--popover));
-  margin: 8px 0 16px;
 }
 
 .review-card.revealed {
@@ -2753,7 +2759,7 @@ built in markup */
   margin-bottom: 24px;
 }
 
-/* Review: no tab bar, answer field and actions docked at the bottom */
+/* Review actions stay at the bottom of the layout viewport. */
 .review-dock {
   position: fixed;
   left: 0;
@@ -2763,26 +2769,13 @@ built in markup */
   display: grid;
   gap: 12px;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
-  background: var(--background);
-  border-top: 1px solid var(--border);
+  background: var(--primary-deep);
 }
 
-.review-dock>form,
 .review-dock .review-controls {
   width: 100%;
   max-width: 520px;
   margin: 0 auto;
-}
-
-.review-dock input {
-  width: 100%;
-  min-height: 48px;
-  padding: 12px 16px;
-  font-size: 16px;
-  text-align: center;
-  background: var(--popover);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-8);
 }
 
 .review-dock .review-controls {
@@ -2801,7 +2794,7 @@ built in markup */
 
 .review-card #answer-feedback {
   min-height: 24px;
-  margin: 16px 0 0;
+  margin: 0;
 }
 
 /* Today card: the whole card turns over */
@@ -3523,12 +3516,6 @@ textarea:focus-visible,
   color: var(--foreground);
 }
 
-.review-dock input:disabled {
-  background: var(--accent-soft);
-  color: var(--muted-foreground);
-  opacity: 1;
-}
-
 /* Result */
 .result-wrap {
   display: grid;
@@ -3632,39 +3619,6 @@ textarea:focus-visible,
   width: 100%;
 }
 
-/* Answer field with its own enter button */
-.answer-field {
-  position: relative;
-}
-
-.answer-field input {
-  width: 100%;
-  padding-right: 56px;
-}
-
-.answer-enter {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  transform: translateY(-50%);
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: var(--radius-8);
-  background: var(--primary);
-  color: var(--popover);
-  font-size: 20px;
-  cursor: pointer;
-}
-
-.answer-enter:disabled {
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: default;
-}
-
 /* Review: white top bar */
 #main[data-page="review"] {
   padding-top: 0;
@@ -3706,10 +3660,6 @@ textarea:focus-visible,
   box-sizing: border-box;
 }
 
-.review-wrap:has(#answer-form) {
-  --dock-h: 148px;
-}
-
 .review-wrap > .review-card {
   flex: 1;
   margin-bottom: 0;
@@ -3749,36 +3699,6 @@ textarea:focus-visible,
   padding-bottom: 8px;
 }
 
-/* Review: white bottom dock, matching the top bar */
-.review-dock {
-  background: var(--popover);
-}
-
-.review-dock input {
-  background: var(--background);
-}
-
-.review-dock input:disabled {
-  background: var(--accent-soft);
-}
-
-/* Review: dark bottom dock */
-.review-dock {
-  background: var(--primary-deep);
-  border-top: 0;
-}
-
-.review-dock input {
-  background: var(--popover);
-  color: var(--foreground);
-  border-color: transparent;
-}
-
-.review-dock input:disabled {
-  background: color-mix(in srgb, var(--popover) 14%, var(--primary-deep));
-  color: color-mix(in srgb, var(--popover) 65%, var(--primary-deep));
-}
-
 .review-dock .btn-secondary {
   background: color-mix(in srgb, var(--popover) 14%, var(--primary-deep));
   color: var(--popover);
@@ -3787,10 +3707,6 @@ textarea:focus-visible,
 .review-dock .btn-primary {
   background: var(--popover);
   color: var(--primary-deep);
-}
-
-.review-dock .answer-enter:disabled {
-  color: color-mix(in srgb, var(--popover) 65%, var(--primary-deep));
 }
 
 .review-wrap > .review-card {
@@ -3916,30 +3832,6 @@ textarea:focus-visible,
 .spot-word {
   font-size: 32px;
   line-height: 40px;
-}
-
-/* Enter button: same split-field look as the library search */
-.answer-field input {
-  padding-right: 64px;
-}
-
-.answer-enter,
-.answer-enter:disabled {
-  top: 0;
-  right: 0;
-  bottom: 0;
-  transform: none;
-  width: 56px;
-  height: auto;
-  border: 0;
-  border-left: 1px solid var(--border);
-  border-radius: 0 var(--radius-8) var(--radius-8) 0;
-  background: transparent;
-  color: var(--primary);
-}
-
-.review-dock .answer-enter:disabled {
-  color: var(--muted-foreground);
 }
 
 /* Type scale: 11 / 12 / 14 / 16 / 20 / 24 / 28 / 32 */
@@ -4341,10 +4233,6 @@ dialog form[method="dialog"] .form-actions {
 .review-card {
   animation: mo-pop .28s cubic-bezier(.2, .7, .2, 1) backwards;
 }
-.review-dock .answer-field {
-  animation: mo-rise .32s cubic-bezier(.2, .7, .2, 1) backwards;
-}
-
 /* Sheets and dialogs */
 dialog[open] {
   animation: mo-sheet .3s cubic-bezier(.2, .8, .2, 1) both;
@@ -4369,8 +4257,7 @@ dialog[open]::backdrop {
 .btn:active,
 .fab:active,
 .practice-summary:active,
-.inbox-card:active,
-.answer-enter:active {
+.inbox-card:active {
   transform: scale(.97);
 }
 .tabbar button:active {
@@ -4904,27 +4791,6 @@ figure.wotd-fig {
 
 .spot-peek .spot-face {
   flex: 1;
-}
-
-.keyboard-open .review-dock {
-  top: calc(var(--keyboard-viewport-top) + var(--keyboard-viewport-height));
-  bottom: auto;
-  transform: translateY(-100%);
-  padding-bottom: 12px;
-}
-
-.keyboard-open .review-wrap {
-  position: relative;
-  top: var(--keyboard-viewport-top);
-  height: var(--keyboard-viewport-height);
-  min-height: 0;
-  padding-bottom: calc(var(--dock-h) + 8px);
-}
-
-.keyboard-open .review-wrap > .review-card {
-  min-height: 0;
-  overflow-y: auto;
-  justify-content: safe center;
 }
 
 /* Raised above the keyboard, the dark bar continues down behind it */

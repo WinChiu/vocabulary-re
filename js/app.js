@@ -351,18 +351,14 @@ async function ensureAuth() {
   return authSetup;
 }
 function confirmDialog(title, message, confirmText = 'Confirm') {
-  const dialog = document.querySelector('#confirm-dialog'),
-    previous = document.activeElement;
+  const dialog = document.querySelector('#confirm-dialog');
   dialog.innerHTML = `<form method="dialog"><h2 id="dialog-title">${e(title)}</h2><p>${e(message)}</p><div class="form-actions"><button value="cancel" class="btn btn-secondary">Cancel</button><button value="confirm" class="btn btn-primary">${e(confirmText)}</button></div></form>`;
   dialog.returnValue = '';
   dialog.showModal();
   return new Promise((resolve) => {
     dialog.addEventListener(
       'close',
-      () => {
-        previous?.focus();
-        resolve(dialog.returnValue === 'confirm');
-      },
+      () => resolve(dialog.returnValue === 'confirm'),
       { once: true },
     );
   });
@@ -379,7 +375,6 @@ async function navigate(page) {
   if (!(await canLeave())) return;
   state.page = page;
   render();
-  document.querySelector('#main')?.focus();
   window.scrollTo(0, 0);
 }
 async function exitReview() {
@@ -562,7 +557,7 @@ function answer(form) {
     state.busy = true;
     input.classList.add('correct');
     input.disabled = true;
-    document.querySelector('[form="answer-form"]').disabled = true;
+    form.querySelector('button[type="submit"]').disabled = true;
     feedback.textContent = session.wrong
       ? 'That’s it. We’ll revisit this word soon.'
       : 'Correct.';
@@ -897,7 +892,6 @@ function applySetting(name, value, checked) {
 function refreshPractice() {
   render();
   practiceDialog.innerHTML = V.practiceView(state);
-  practiceDialog.querySelector('#practice-title').focus({ preventScroll: true });
 }
 function openPractice() {
   if (practiceDialog.open) return;
