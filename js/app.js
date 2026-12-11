@@ -225,7 +225,6 @@ function render() {
     state.language === 'en'
   )
     loadDictionary();
-  if (state.page === 'review') document.querySelector('#answer')?.focus();
   // Re-rendering the same page (for example after a swipe) must not replay the entrance.
   root.classList.toggle('no-enter', state.page === 'today' && lastPage === 'today');
   lastPage = state.page;
@@ -557,10 +556,7 @@ function answer(form) {
   const session = state.session;
   if (session.revealed || state.busy) return;
   const input = form.querySelector('input');
-  if (!input.value.trim()) {
-    input.focus();
-    return;
-  }
+  if (!input.value.trim()) return;
   const feedback = document.querySelector('#answer-feedback');
   if (session.check(input.value)) {
     state.busy = true;
@@ -582,7 +578,7 @@ function answer(form) {
     feedback.textContent = session.wrongForm
       ? 'Right word, wrong form. Check the sentence and try again.'
       : 'Not quite. Try again, or reveal the answer.';
-    input.select();
+    if (document.activeElement === input) input.select();
   }
 }
 async function importFile(file) {
@@ -804,9 +800,6 @@ const actions = {
       examples = state.draft.senses[i].example_en;
     if (examples.length < 5) examples.push('');
     render();
-    [...document.querySelectorAll(`[name="example"][data-sense="${i}"]`)]
-      .at(-1)
-      ?.focus();
   },
   'remove-example': (el) => {
     captureDraft();
@@ -818,7 +811,6 @@ const actions = {
     captureDraft();
     state.draft.senses.push(emptySense());
     render();
-    [...document.querySelectorAll('[name="pos"]')].at(-1)?.focus();
   },
   'remove-sense': (el) => {
     captureDraft();
@@ -902,11 +894,10 @@ function applySetting(name, value, checked) {
           : value;
   if (f.type === 'phrase' && ['fill_blank', 'inflection'].includes(f.mode)) f.mode = 'auto';
 }
-function refreshPractice(focusName) {
+function refreshPractice() {
   render();
   practiceDialog.innerHTML = V.practiceView(state);
-  if (focusName)
-    practiceDialog.querySelector(`[name="${focusName}"]`)?.focus({ preventScroll: true });
+  practiceDialog.querySelector('#practice-title').focus({ preventScroll: true });
 }
 function openPractice() {
   if (practiceDialog.open) return;
@@ -932,7 +923,7 @@ practiceDialog.addEventListener('change', (event) => {
   const el = event.target;
   if (!el.name) return;
   applySetting(el.name, el.value, el.checked);
-  refreshPractice(el.name);
+  refreshPractice();
 });
 practiceDialog.addEventListener('toggle', (event) => {
   if (event.target.matches('.practice-more')) state.practiceMoreOpen = event.target.open;
@@ -1051,8 +1042,6 @@ function openQuickAdd(word = '') {
   if (!state.user || state.loading || quickDialog.open) return;
   quickDialog.innerHTML = V.quickAddView(state, word);
   quickDialog.showModal();
-  const input = quickDialog.querySelector('[name="word"]');
-  input.focus();
   if (word) {
     quickDialog.querySelector('#quick-hint').textContent = lemmaHint(word);
     scheduleLookup(word);
@@ -1174,7 +1163,6 @@ quickDialog.addEventListener('submit', async (event) => {
   } finally {
     quickBusy = false;
     form.querySelectorAll('input,button').forEach((el) => (el.disabled = false));
-    form.querySelector('[name="word"]')?.focus();
   }
 });
 root.addEventListener('click', async (event) => {

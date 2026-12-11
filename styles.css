@@ -83,6 +83,9 @@ font-family: "ZevHei TC Narrow";
 --nav-safe-bottom: max(16px, env(safe-area-inset-bottom, 0px));
 
 --nav-height: calc(72px + var(--nav-safe-bottom));
+
+--page-bottom-gap: 12px;
+--fab-clearance: 72px;
 }
 
 /* Base */  * {
@@ -270,14 +273,13 @@ button:active:not(:disabled) {
 
 .main-shell {
   margin-left: 0;
-  min-height: 100vh;
 }
 
 main#main {
   max-width: 1200px;
   outline: none;
   min-height: 100svh;
-  padding: 18px 54px calc(var(--nav-height) + 28px);
+  padding: 18px 54px max(var(--page-bottom-gap), env(safe-area-inset-bottom));
   margin: auto;
 }
 
@@ -406,7 +408,7 @@ main#main {
   background: var(--card);
   border-radius: var(--radius-8);
   margin-bottom: 20px;
-  padding: 24px;
+  padding: 16px;
   border: 1px solid var(--border);
 }
 
@@ -1851,7 +1853,8 @@ h1 {
   }
 
 main#main {
-    padding: max(12px, env(safe-area-inset-top, 0px)) 18px calc(var(--nav-height) + 25px);
+    padding-top: max(12px, env(safe-area-inset-top, 0px));
+    padding-inline: 18px;
   }
 
 .page-heading,
@@ -2089,10 +2092,6 @@ main#main {
     gap: 0;
   }
 
-.settings-section {
-    padding: 20px;
-  }
-
 .settings-section .field {
     max-width: none;
   }
@@ -2104,13 +2103,6 @@ html.keyboard-open {
 html.keyboard-open .bottom-nav {
     visibility: hidden;
     pointer-events: none;
-  }
-
-#main:is([data-page="review"],
-[data-page="form"],
-[data-page="import"],
-[data-page="preview"]) {
-    padding-bottom: calc(var(--nav-height) + var(--task-actions-height) + 30px + var(--keyboard-inset));
   }
 
 html {
@@ -2180,10 +2172,6 @@ html {
     height: 32px;
     width: 28px;
     min-width: 28px;
-  }
-
-#main[data-page="result"] {
-    padding-bottom: calc(var(--nav-height) + var(--task-actions-height) + 30px);
   }
 
 .result-actions button {
@@ -2508,7 +2496,7 @@ built in markup */
 .detail-section {
   display: grid;
   gap: 12px;
-  padding: 20px;
+  padding: 16px;
   background: var(--popover);
   border: 1px solid var(--border);
   border-radius: var(--radius-12);
@@ -2630,10 +2618,6 @@ built in markup */
 }
 
 @media (max-width: 600px) {
-  .detail-page {
-    padding-bottom: 80px;
-  }
-
   .detail-navigation {
     position: fixed;
     left: 0;
@@ -2828,7 +2812,7 @@ built in markup */
 .spot-flip {
   display: grid;
   width: 100%;
-  min-height: 200px;
+  min-height: 160px;
   padding: 0;
   transform-style: preserve-3d;
   transition: transform .6s cubic-bezier(.4, 0, .2, 1);
@@ -2847,7 +2831,7 @@ built in markup */
 .spot-face {
   grid-area: 1 / 1;
   justify-content: center;
-  padding: 24px 56px 24px 24px;
+  padding: 16px 56px 16px 24px;
   background: var(--popover);
   border: 1px solid var(--border);
   border-radius: var(--radius-12);
@@ -2947,7 +2931,6 @@ built in markup */
 .word-list {
   display: grid;
   gap: 12px;
-  padding-bottom: 96px;
 }
 
 .library-panel .word-row,
@@ -3182,10 +3165,6 @@ built in markup */
   .detail-navigation {
     bottom: 0;
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
-  }
-
-  #main[data-page="preview"] {
-    padding-bottom: 96px;
   }
 }
 
@@ -3504,11 +3483,6 @@ textarea:focus-visible,
     padding-left: 16px;
     padding-right: 16px;
   }
-}
-
-/* Settings cards: no extra space under the last item */
-.settings-section {
-  padding-bottom: 20px;
 }
 
 .settings-section > :last-child {
@@ -3903,6 +3877,14 @@ textarea:focus-visible,
   padding-top: 16px;
 }
 
+#main[data-page="settings"] {
+  padding-bottom: calc(var(--nav-height) + var(--page-bottom-gap));
+}
+
+#main:is([data-page="today"], [data-page="library"]) {
+  padding-bottom: calc(var(--nav-height) + var(--fab-clearance) + var(--page-bottom-gap));
+}
+
 /* Word page: dark previous/next dock */
 .detail-navigation {
   background: var(--primary-deep);
@@ -4064,10 +4046,22 @@ dialog form[method="dialog"] .form-actions {
   color: var(--primary-deep);
 }
 
-#main[data-page="form"],
-#main[data-page="import"],
-#main[data-page="result"] {
-  padding-bottom: 120px;
+@media (max-width: 600px) {
+  /* Only pages with a fixed action bar need to clear it when scrolling. */
+  #main:is([data-page="form"], [data-page="preview"], [data-page="result"]),
+  #main[data-page="import"]:has(.import-preview > .form-actions) {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom) + var(--page-bottom-gap));
+  }
+
+  .keyboard-open #main[data-page="form"],
+  .keyboard-open #main[data-page="import"]:has(.import-preview > .form-actions) {
+    padding-bottom: calc(72px + var(--keyboard-inset) + var(--page-bottom-gap));
+  }
+
+  .keyboard-open #card-form > .form-actions,
+  .keyboard-open .import-preview > .form-actions {
+    padding-bottom: 12px;
+  }
 }
 
 /* Import page */
@@ -4093,7 +4087,7 @@ dialog form[method="dialog"] .form-actions {
   display: grid;
   justify-items: center;
   gap: 8px;
-  padding: 32px 16px;
+  padding: 20px 16px;
   border: 1px dashed var(--border);
   border-radius: var(--radius-12);
   background: var(--background);
@@ -4130,7 +4124,7 @@ dialog form[method="dialog"] .form-actions {
 
 .import-page .import-preview {
   margin-top: 12px;
-  padding: 20px;
+  padding: 16px;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-12);
@@ -4603,10 +4597,6 @@ select,
   text-decoration: underline;
 }
 
-.settings-page {
-  padding-bottom: 24px;
-}
-
 figure.wotd-fig {
   margin: 0;
 }
@@ -4913,19 +4903,17 @@ figure.wotd-fig {
   flex: 1;
 }
 
-/* Review dock rides above the on-screen keyboard (iOS keeps the layout viewport tall) */
-.review-dock {
-  bottom: var(--keyboard-inset, 0px);
-}
-
 .keyboard-open .review-dock {
+  top: calc(var(--keyboard-viewport-top) + var(--keyboard-viewport-height));
+  bottom: auto;
+  transform: translateY(-100%);
   padding-bottom: 12px;
 }
 
-/* Keyboard open: the review page shrinks to the space above the keyboard, so the
-   card content stays visible and the dock sits right on top of the keyboard */
 .keyboard-open .review-wrap {
-  height: calc(100dvh - var(--keyboard-inset));
+  position: relative;
+  top: var(--keyboard-viewport-top);
+  height: var(--keyboard-viewport-height);
   min-height: 0;
   padding-bottom: calc(var(--dock-h) + 8px);
 }
@@ -4933,10 +4921,10 @@ figure.wotd-fig {
 .keyboard-open .review-wrap > .review-card {
   min-height: 0;
   overflow-y: auto;
+  justify-content: safe center;
 }
 
 /* Raised above the keyboard, the dark bar continues down behind it */
-.keyboard-open .review-dock::after,
 .keyboard-open #card-form > .form-actions::after,
 .keyboard-open .import-preview > .form-actions::after {
   content: "";

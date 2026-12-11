@@ -1,26 +1,45 @@
-// Keyboard movement is a viewport change, not a content-layout change.
-// On iOS, the visual viewport shrinks while the layout viewport can stay tall.
+// The keyboard can shrink and pan the visual viewport independently of layout.
 export function watchKeyboardViewport() {
-  const viewport=window.visualViewport;
-  if(!viewport)return;
+  const viewport = window.visualViewport;
+  if (!viewport) return;
   let frame;
-  const update=()=>{
-    cancelAnimationFrame(frame);
-    frame=requestAnimationFrame(()=>{
-      const input=document.activeElement;
-      const editing=input?.matches('input:not([type="checkbox"]):not([type="file"]),textarea,[contenteditable="true"]');
-      const inset=Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop);
-      const open=editing&&viewport.scale===1&&inset>100;
-      const was=document.documentElement.classList.contains('keyboard-open');
-      document.documentElement.classList.toggle('keyboard-open',!!open);
-      if(open&&!was&&document.querySelector('.review-wrap'))window.scrollTo(0,0);
-      document.documentElement.style.setProperty('--keyboard-inset',open?`${Math.round(inset)}px`:'0px');
-    });
+  let timer;
+  const root = document.documentElement;
+  const isEditing = () => document.activeElement?.matches(
+    'input:not([type="checkbox"]):not([type="file"]):not([type="radio"]),textarea,[contenteditable="true"]',
+  );
+  const apply = () => {
+    const layoutHeight = root.clientHeight;
+    const visibleBottom = viewport.offsetTop + viewport.height;
+    // Panning can bring the visible bottom back to the layout bottom while the
+    // keyboard is still open. Detect the keyboard from the height alone.
+    const open = viewport.scale === 1 && layoutHeight - viewport.height > 100
+      && (isEditing() || root.classList.contains('keyboard-open'));
+    root.classList.toggle('keyboard-open', open);
+    root.style.setProperty('--keyboard-inset', open ? `${Math.max(0, layoutHeight - visibleBottom)}px` : '0px');
+    if (open) {
+      root.style.setProperty('--keyboard-viewport-top', `${viewport.offsetTop}px`);
+      root.style.setProperty('--keyboard-viewport-height', `${viewport.height}px`);
+    }
   };
-  viewport.addEventListener('resize',update);
-  viewport.addEventListener('scroll',update);
-  window.addEventListener('resize',update);
-  document.addEventListener('focusin',update);
-  document.addEventListener('focusout',update);
+  const update = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(apply);
+  };
+  // Sample during the focus transition in case iOS skips animation events.
+  const settle = () => {
+    clearInterval(timer);
+    let ticks = 0;
+    update();
+    timer = setInterval(() => {
+      update();
+      if (++ticks === 20) clearInterval(timer);
+    }, 150);
+  };
+  viewport.addEventListener('resize', update);
+  viewport.addEventListener('scroll', update);
+  window.addEventListener('resize', update);
+  document.addEventListener('focusin', settle);
+  document.addEventListener('focusout', settle);
   update();
 }
