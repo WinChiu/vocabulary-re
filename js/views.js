@@ -1,7 +1,6 @@
 import {
   escapeHTML as e,
   statsOf,
-  summary,
   categories,
   MODES,
   LANGUAGES,
@@ -10,6 +9,7 @@ import {
   INFLECTIONS,
   GENDERS,
   modeAvailable,
+  hasMeaning,
 } from './core.js';
 import { acceptedForms, highlight } from './review.js';
 const pos = (p) => (p ? `<span class="pos">${e(p)}</span>` : '');
@@ -49,18 +49,31 @@ function inflectionEditor(state, c) {
     .join('');
 }
 function rowMeaning(card) {
+  if (!hasMeaning(card))
+    return `<span class="sense-line needs-completion">${icon('inbox')}Needs completing</span>`;
   const senses = sensesOf(card);
   return `${senses
     .slice(0, 2)
     .map((s) => `<span class="sense-line">${senseLine(s)}</span>`)
     .join('')}${senses.length > 2 ? `<span class="sense-more">+${senses.length - 2}</span>` : ''}`;
 }
+// Tabler Icons. The webfont has outline icons only, so the filled star (the
+// starred state) is the official Tabler SVG, drawn inline in the same box.
+const FILLED_STAR =
+  '<svg class="ti ti-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.243 7.34l-6.38 .925l-.113 .023a1 1 0 0 0 -.44 1.684l4.622 4.499l-1.09 6.355l-.013 .11a1 1 0 0 0 1.464 .944l5.706 -3l5.693 3l.1 .046a1 1 0 0 0 1.352 -1.1l-1.091 -6.355l4.624 -4.5l.078 -.085a1 1 0 0 0 -.633 -1.62l-6.38 -.926l-2.852 -5.78a1 1 0 0 0 -1.794 0l-2.853 5.78z"/></svg>';
 export const icon = (name) =>
-  `<i class="ph ph-${name}" aria-hidden="true"></i>`;
+  name === 'star-filled'
+    ? FILLED_STAR
+    : `<i class="ti ti-${name}" aria-hidden="true"></i>`;
 export const button = (action, label, cls = '', attrs = '') =>
   `<button type="button" data-action="${action}" class="${cls}" ${attrs}>${label}</button>`;
 export const badge = (card) =>
   `<span class="badge ${statsOf(card).state.toLowerCase()}">${{ NEW: 'New', LEARNING: 'Learning', MASTERED: 'Mastered' }[statsOf(card).state]}</span>`;
+const reviewHeader = (r) =>
+  `<header class="review-header"><div class="review-top">${button('exit-review', icon('x'), 'btn btn-ghost btn-icon', 'aria-label="Exit session" title="Exit"')}<span class="badge">${e(MODES[r.mode])}</span></div></header><div class="review-progress-wrap"><div class="step-bar" role="progressbar" aria-label="Word ${r.index + 1} of ${r.cards.length}" aria-valuemin="1" aria-valuemax="${r.cards.length}" aria-valuenow="${r.index + 1}">${r.cards.map((_, n) => `<span class="${n < r.index ? 'done' : n === r.index ? 'current' : ''}"></span>`).join('')}</div></div>`;
+export function segmentField(name, label, options, value) {
+  return `<div class="field">${label}<div class="segmented segmented-block" role="group" aria-label="${label}">${options.map(([v, l, d]) => `<button type="button" class="segment" data-set="${name}" data-value="${e(v)}" aria-pressed="${v === String(value)}" ${d ? 'disabled' : ''}>${e(l)}</button>`).join('')}</div></div>`;
+}
 export function select(name, label, options, value, disabled = false) {
   return `<label class="field">${label}<select name="${name}" ${disabled ? 'disabled' : ''}>${options.map(([v, l, d]) => `<option value="${e(v)}" ${v === String(value) ? 'selected' : ''} ${d ? 'disabled' : ''}>${e(l)}</option>`).join('')}</select></label>`;
 }
@@ -75,86 +88,87 @@ const categoryOptions = (cards) => [
   ['UNCATEGORIZED', 'Uncategorized'],
   ...categories(cards).map((c) => [c, c]),
 ];
+const NAV_PAGES = {
+  today: ['today', 'review', 'result'],
+  library: ['library', 'form', 'preview', 'import'],
+  settings: ['settings'],
+};
+const FAB_PAGES = ['today', 'library'];
 export function shell(state, body) {
-  return `<div class="main-shell"><main id="main" data-page="${state.page}" tabindex="-1">${body}</main></div><nav class="bottom-nav" aria-label="Main navigation">${button('today', icon('sun')+'Today', ['today','review','result'].includes(state.page)?'nav active':'nav', ['today','review','result'].includes(state.page)?'aria-current="page"':'')}${button('library', icon('books')+'Library', ['library','form','preview','import'].includes(state.page)?'nav active':'nav', ['library','form','preview','import'].includes(state.page)?'aria-current="page"':'')}${button('settings', icon('gear-six')+'Settings', state.page==='settings'?'nav active':'nav',state.page==='settings'?'aria-current="page"':'')}</nav>`;
+  const tab = (key, ic, label) => {
+    const active = NAV_PAGES[key].includes(state.page);
+    return button(key, icon(ic) + label, active ? 'tab active' : 'tab', active ? 'aria-current="page"' : '');
+  };
+  return `<div class="main-shell"><main id="main" data-page="${state.page}" tabindex="-1">${body}</main></div>${FAB_PAGES.includes(state.page) ? button('quick-add', icon('plus'), 'fab', 'aria-label="Quickly add a word" title="Add a word"') : ''}${['review', 'preview', 'result', 'form', 'import'].includes(state.page) ? '' : `<nav class="bottom-nav tabbar" aria-label="Main navigation">${tab('today', 'sun', 'Today')}${tab('library', 'books', 'Library')}${tab('settings', 'settings', 'Settings')}</nav>`}`;
 }
 export function settingsView(state) {
-  return `<div class="narrow settings-page"><div class="page-heading"><h1>Settings</h1></div><section class="settings-section"><h2>Learning language</h2><p>English and Swedish have separate word libraries and review progress.</p><label class="field">Language<select id="language" aria-label="Learning language">${Object.entries(LANGUAGES).map(([key,value])=>`<option value="${key}" ${state.language===key?'selected':''}>${value.name}</option>`).join('')}</select></label></section><section class="settings-section"><h2>Account</h2><div class="settings-account"><span class="avatar">${e((state.user?.displayName||'L')[0])}</span><div><strong>${e(state.user?.displayName||'Learner')}</strong><p>${e(state.user?.email||'')}</p></div></div>${state.bypass?'<p class="settings-notice">Demo data is stored in memory and resets when you refresh. Changes do not affect a real account.</p>':''}${button('logout',icon('sign-out')+'Sign out','secondary')}</section></div>`;
+  return `<div class="narrow settings-page"><div class="page-heading"><h1 class="sr-only">Settings</h1></div><section class="settings-section"><h2>Learning language</h2>${languageSwitch(state)}</section><section class="settings-section"><h2>Account</h2><div class="settings-account"><span class="avatar">${e((state.user?.displayName||'L')[0])}</span><div><strong>${e(state.user?.displayName||'Learner')}</strong><p>${e(state.user?.email||'')}</p></div>${button('logout',icon('logout')+'Sign out','btn btn-secondary')}</div>${state.bypass?'<p class="settings-notice">Demo data is stored in memory and resets when you refresh. Changes do not affect a real account.</p>':''}</section><section class="settings-section"><h2>Your words</h2><div class="settings-row"><p>Add many words at once from a spreadsheet saved as CSV.</p>${button('import',icon('upload')+'Import','btn btn-secondary')}</div></section></div>`;
+}
+export function quickAddView(state, word = '') {
+  const sv = state.language === 'sv';
+  return `<form id="quick-form" novalidate><div class="quick-head"><h2 id="quick-title">Add a word</h2><span class="quick-lang">${e(LANGUAGES[state.language].name)}</span>${button('', icon('x'), 'btn btn-ghost btn-icon quick-x', 'data-quick="close" aria-label="Close"').replace(' data-action=""', '')}</div><label class="field">Word<input name="word" value="${e(word)}" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><small id="quick-hint" class="lemma-hint" role="status"></small><p id="quick-preview" class="quick-preview" aria-live="polite"></p><label class="field">Meaning <span class="optional">optional</span><input name="meaning" autocomplete="off"></label><label class="field">Example <span class="optional">optional</span><input name="sentence" autocomplete="off"></label><p id="quick-status" class="quick-status" role="status"></p><div class="form-actions"><button type="button" class="btn btn-secondary btn-lg" data-quick="advanced">${icon('adjustments-horizontal')}Advanced</button><button type="submit" class="btn btn-primary btn-lg">Save</button></div></form>`;
 }
 export function loginView(error = '') {
-  return `<main id="main" class="login-page"><div class="brand"><span class="brand-icon">${icon('book-open')}</span>Just Word.</div><section class="login-panel"><h1>Sign in</h1><p class="lead">Review your English and Swedish vocabulary.</p>${button('login', icon('google-logo') + 'Continue with Google', 'primary large')}${error ? `<p class="error-banner" role="alert">${e(error)}</p>` : ''}<a class="text-link" href="?auth_bypass=1">Try the demo ${icon('arrow-up-right')}</a><small>Demo changes reset on refresh.</small></section></main>`;
+  return `<main id="main" class="login-page"><div class="brand"><span class="brand-icon">${icon('book')}</span>Just Word.</div><div class="login-card" aria-hidden="true"><span class="eyebrow">Svenska</span><strong>lagom</strong><span class="login-card-meaning">adj. 恰到好處</span><p>Det är <mark>lagom</mark> varmt idag.</p></div><section class="login-panel"><h1>Sign in</h1><p class="lead">Review your English and Swedish vocabulary.</p>${button('login', icon('brand-google') + 'Continue with Google', 'btn btn-primary btn-lg')}${error ? `<p class="error-banner" role="alert">${e(error)}</p>` : ''}<a class="text-link" href="?auth_bypass=1">Try the demo ${icon('arrow-up-right')}</a><small>Demo changes reset on refresh.</small></section></main>`;
 }
-export function todayView(state) {
-  const s = summary(state.cards),
-    f = state.settings;
-  const available = state.available;
-  const ratio = state.cards.length
-    ? (s.MASTERED / state.cards.length) * 100
-    : 0;
-  return `<div class="page-heading"><h1>Today</h1></div><section class="today-grid"><div class="due-card"><div class="section-kicker"><span class="live-dot"></span> DUE FOR REVIEW<span>${icon('sun-horizon')}</span></div><div class="due-main">${button('start', `<span class="count" data-count="${s.due}">${s.due}</span>`, 'due-number', 'aria-label="Start today’s review"')}<div><h2>words to revisit</h2></div></div><div class="due-bottom">${button('start', 'Start today’s review ' + icon('arrow-right'), 'primary')}</div></div><aside class="growth-card"><div class="section-kicker">LIBRARY ${icon('plant')}</div><div class="garden-total"><strong data-count="${state.cards.length}">${state.cards.length}</strong><span>total words</span></div><div class="garden-track"><span style="width:${ratio}%"></span></div><div class="garden-legend"><span><i></i>${s.MASTERED} mastered</span></div></aside></section><section class="stats-grid" aria-label="Vocabulary statistics">${[
-    ['NEW', 'New words', 'plant'],
-    ['LEARNING', 'Learning', 'leaf'],
-    ['MASTERED', 'Mastered', 'seal-check'],
-  ]
-    .map(
-      ([key, title, ic]) =>
-        `<div class="stat"><div class="stat-icon ${key.toLowerCase()}">${icon(ic)}</div><div><span>${title}</span><strong data-count="${s[key]}">${s[key]}</strong></div></div>`,
+const languageSwitch = (state) =>
+  `<div class="segmented" role="group" aria-label="Learning language">${Object.entries(LANGUAGES)
+    .map(([key, value]) =>
+      button('set-language', e(key.toUpperCase()), 'segment', `data-lang="${key}" aria-pressed="${state.language === key}" aria-label="${e(value.name)}"`),
     )
-    .join(
-      '',
-    )}</section><details class="customize" ${state.customOpen ? 'open' : ''}><summary><span>${icon('sliders-horizontal')}<strong>Session settings</strong></span>${icon('caret-down')}</summary><form id="settings-form"><div class="settings-grid">${select(
-    'type',
-    'Type',
-    [
-      ['word', 'Words'],
-      ['phrase', 'Phrases'],
-    ],
-    f.type,
-  )}${select(
-    'starred',
-    'Selection scope',
-    [
-      ['false', 'All words'],
-      ['true', 'Starred only'],
-    ],
-    String(f.starred),
-  )}${select('status', 'Status', statusOptions, f.status)}${select('category', 'Category', categoryOptions(state.cards), f.category)}${select(
-    'limit',
-    'Session size',
-    [10, 15, 20, 25].map((n) => [String(n), `${n} words`]),
-    String(f.limit),
-  )}${select(
-    'mode',
-    'Practice mode',
-    Object.entries(MODES)
-      .filter(([k]) => modeAvailable(k, state.language))
-      .map(([k, v]) => [
-        k,
-        v,
-        ['fill_blank', 'inflection'].includes(k) && f.type === 'phrase',
-      ]),
-    f.mode,
-  )}</div><div class="settings-bottom"><label class="check-label"><input type="checkbox" name="due" ${f.due ? 'checked' : ''} ${f.status === 'NEW' ? 'disabled' : ''}><span>Due only</span></label><span>${available.length} words match${state.excluded ? ` · ${state.excluded} without ${f.mode === 'inflection' ? 'an inflection table' : 'a cloze example'} excluded` : ''}</span></div></form></details>`;
+    .join('')}</div>`;
+const spotlightCard = (state, counts) => {
+  const card = state.spotlight;
+  let face = `<span class="spot-empty">Add a word with the + button and it will show up here.</span>`;
+  if (card) {
+    const sense = sensesOf(card).find((x) => x.meaning_zh) || sensesOf(card)[0];
+    const example = sense.example_en[0];
+    const accepted = acceptedForms(card, state.language);
+    const marked = example
+      ? highlight(example, accepted)
+          .map(([t, hit]) => (hit ? `<mark>${e(t)}</mark>` : e(t)))
+          .join('')
+      : '';
+    face = `<button type="button" class="spot-flip ${state.spotlightFlipped ? 'is-flipped' : ''}" data-action="flip-spotlight" aria-label="Flip the card" aria-pressed="${state.spotlightFlipped}"><span class="spot-face spot-front"><strong class="spot-word">${e(card.word_en)}</strong><span class="spot-hint">${icon('refresh')}Tap to flip</span></span><span class="spot-face spot-back"><span class="spot-meaning">${senseLine(sense)}</span>${marked ? `<span class="spot-example">${marked}</span>` : ''}</span></button>`;
+  }
+  return `<section class="due-card"><div class="spot">${face}</div></section>`;
+};
+const practiceSummary = (state) => {
+  const f = state.settings,
+    filters =
+      (f.type !== 'word') + !!f.starred + (f.status !== 'ALL') + (f.category !== 'ALL') + !f.due;
+  return `${e(MODES[f.mode])} · ${f.limit} words${filters ? ` · ${filters} ${filters === 1 ? 'filter' : 'filters'}` : ''}`;
+};
+export function practiceView(state) {
+  const f = state.settings;
+  const modeOptions = Object.entries(MODES)
+    .filter(([k]) => modeAvailable(k, state.language))
+    .map(([k, v]) => [k, v, ['fill_blank', 'inflection'].includes(k) && f.type === 'phrase']);
+  return `<form id="practice-form"><div class="quick-head"><h2 id="practice-title">Practice options</h2><span class="quick-lang">${state.available.length} words match</span></div>${select('mode', 'Practice mode', modeOptions, f.mode)}<div class="field">Session size<div class="segmented segmented-block" role="group" aria-label="Session size">${[10, 15, 20, 25].map((n) => `<button type="button" class="segment" data-limit="${n}" aria-pressed="${f.limit === n}">${n}</button>`).join('')}</div></div><details class="practice-more" ${state.practiceMoreOpen ? 'open' : ''}><summary><span>Filters</span>${icon('chevron-down')}</summary><div class="practice-filters">${segmentField('type', 'Type', [['word', 'Words'], ['phrase', 'Phrases']], f.type)}${segmentField('starred', 'Scope', [['false', 'All'], ['true', 'Starred']], String(f.starred))}${segmentField('status', 'Status', [['ALL', 'All'], ['NEW', 'New'], ['LEARNING', 'Learning'], ['MASTERED', 'Mastered']], f.status)}${select('category', 'Category', categoryOptions(state.cards), f.category)}<label class="check-label"><input type="checkbox" name="due" ${f.due ? 'checked' : ''} ${f.status === 'NEW' ? 'disabled' : ''}><span>Due only</span></label></div></details>${state.excluded ? `<p class="quick-status">${state.excluded} without ${f.mode === 'inflection' ? 'an inflection table' : 'a cloze example'} left out.</p>` : ''}<div class="form-actions"><button type="button" class="btn btn-secondary" data-practice="close">Done</button><button type="button" class="btn btn-primary" data-practice="start">Start review</button></div></form>`;
+}
+export const wotdCard = (w) =>
+  `<section class="card wotd">${w.image ? `<img class="wotd-img" src="${e(w.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<div class="wotd-row"><div><strong class="wotd-word">${e(w.word)}</strong></div><div class="wotd-actions">${button('next-wotd', icon('refresh'), 'btn btn-ghost btn-icon', 'aria-label="Another word" title="Another word"')}${button('add-wotd', icon('plus'), 'btn btn-secondary btn-icon', `data-word="${e(w.word)}" aria-label="Add ${e(w.word)}" title="Add"`)}</div></div><p class="wotd-def">${e(w.definition)}</p></section>`;
+export function todayView(state) {
+  const counts = state.counts;
+  return `<div class="page-heading"><h1 class="sr-only">Today</h1></div>${counts.incomplete ? button('show-incomplete', `<span>${icon('inbox')}<strong>${counts.incomplete} ${counts.incomplete === 1 ? 'word needs' : 'words need'} completing</strong><small>Saved quickly — add the meaning and an example</small></span>${icon('chevron-right')}`, 'inbox-card') : ''}${spotlightCard(state, counts)}<section class="practice">${button('start', `Start review <span class="btn-count">${counts.ready}</span>`, 'btn btn-primary btn-lg btn-block')}${button('open-practice', icon('adjustments-horizontal'), 'practice-toggle', `aria-haspopup="dialog" aria-label="Session options: ${practiceSummary(state)}, ${counts.due} due, ${counts.fresh} new" title="${practiceSummary(state)}"`)}</section><div id="wotd-slot"></div>`;
+}
+const activeFilters = (f) =>
+  (f.status !== 'ALL') + (f.type !== 'word') + (f.category !== 'ALL') + !!f.starred + !!f.incomplete;
+export function filterSheetView(state, count) {
+  const f = state.filters;
+  return `<form id="filter-form"><div class="quick-head"><h2 id="filter-title">Filters</h2><span class="quick-lang">${count} ${f.type === 'phrase' ? 'phrases' : 'words'}</span></div>${segmentField('type', 'Type', [['word', 'Words'], ['phrase', 'Phrases']], f.type)}${segmentField('status', 'Status', [['ALL', 'All'], ['NEW', 'New'], ['LEARNING', 'Learning'], ['MASTERED', 'Mastered']], f.status)}${select('category', 'Category', categoryOptions(state.cards), f.category)}<label class="check-label"><input name="starred" type="checkbox" ${f.starred ? 'checked' : ''}><span>Starred only</span></label><label class="check-label"><input name="incomplete" type="checkbox" ${f.incomplete ? 'checked' : ''}><span>Needs completing</span></label><div class="form-actions"><button type="button" class="btn btn-secondary" data-filter="reset">Reset</button><button type="button" class="btn btn-primary" data-filter="close">Show ${count}</button></div></form>`;
 }
 export function libraryView(state, list) {
   const f = state.filters;
-  return `<div class="page-heading compact library-heading"><h1>Library</h1><div class="heading-actions">${button('import', icon('upload-simple'), 'icon-button', 'aria-label="Import CSV" title="Import CSV"')}${button('add', icon('plus'), 'icon-button', 'aria-label="Add word" title="Add word"')}</div></div><section class="library-panel"><form id="library-filters"><div class="search-wrap">${icon('magnifying-glass')}<input name="search" aria-label="Search library" placeholder="Search words, meanings, or notes…" value="${e(f.search)}"><div class="list-meta"><span>${list.length} ${f.type === 'phrase' ? 'phrases' : 'words'}</span><span>NEWEST FIRST</span></div>${button('toggle-library-filters', icon('sliders-horizontal'), 'filter-toggle', `aria-label="Filters" aria-expanded="${state.libraryFiltersOpen}" aria-controls="library-filter-options"` )}</div><div id="library-filter-options" class="filter-row" ${state.libraryFiltersOpen ? '' : 'hidden'}>${select('status', 'Status', statusOptions, f.status)}${select(
-    'type',
-    'Type',
-    [
-      ['word', 'Words'],
-      ['phrase', 'Phrases'],
-    ],
-    f.type,
-  )}${select('category', 'Category', categoryOptions(state.cards), f.category)}<label class="check-label"><input name="starred" type="checkbox" ${f.starred ? 'checked' : ''}>${icon('star')} Starred only</label></div></form><div class="word-list">${
+  return `<div class="page-heading compact library-heading"><h1 class="sr-only">Library</h1></div><section class="library-panel"><form id="library-filters"><div class="search-wrap">${icon('search')}<input name="search" aria-label="Search library" placeholder="Search words, meanings, or notes…" value="${e(f.search)}"><div class="list-meta"><span>${list.length} ${f.type === 'phrase' ? 'phrases' : 'words'}</span></div>${button('open-filters', icon('adjustments-horizontal') + (activeFilters(f) ? `<span class="filter-count">${activeFilters(f)}</span>` : ''), 'filter-toggle', 'aria-label="Filters" aria-haspopup="dialog"')}</div></form><div class="word-list">${
     list.length
       ? list
           .map(
             (c) =>
-              `<article class="word-row" data-action="preview" data-id="${e(c.id)}"><button class="word-open" data-action="preview" data-id="${e(c.id)}"><span class="word-name">${e(c.word_en)}</span><span class="word-meaning">${rowMeaning(c)}</span></button><div class="word-metadata"><span class="word-category">${icon('tag')}${e(c.category || 'Uncategorized')}</span>${badge(c)}</div><div class="row-actions">${button('star', icon(c.is_starred ? 'star-fill' : 'star'), `icon-button ${c.is_starred ? 'starred' : ''}`, `data-id="${e(c.id)}" aria-label="${c.is_starred ? 'Unstar' : 'Star'} ${e(c.word_en)}" aria-pressed="${c.is_starred}"`)}${button('edit', icon('pencil-simple'), 'icon-button', `data-id="${e(c.id)}" aria-label="Edit ${e(c.word_en)}"`)}${button('delete', icon('trash'), 'icon-button danger', `data-id="${e(c.id)}" aria-label="Delete ${e(c.word_en)}"`)}</div></article>`,
+              `<article class="word-row" data-action="preview" data-id="${e(c.id)}"><button class="word-open" data-action="preview" data-id="${e(c.id)}"><span class="word-name">${e(c.word_en)}</span><span class="word-meaning">${rowMeaning(c)}</span></button><div class="word-metadata"><span class="word-category">${icon('tag')}${e(c.category || 'Uncategorized')}</span>${badge(c)}</div><div class="row-actions">${button('star', icon(c.is_starred ? 'star-filled' : 'star'), `btn btn-ghost btn-icon ${c.is_starred ? 'starred' : ''}`, `data-id="${e(c.id)}" aria-label="${c.is_starred ? 'Unstar' : 'Star'} ${e(c.word_en)}" aria-pressed="${c.is_starred}"`)}</div></article>`,
           )
           .join('')
-      : `<div class="empty">${icon('plant')}<h2>No words found</h2><p>${state.cards.length ? 'No words match these filters. Try a different search.' : 'Add a word or import a CSV to get started.'}</p>${button(state.cards.length ? 'reset-filters' : 'add', state.cards.length ? 'Clear filters' : 'Add your first word', 'secondary')}</div>`
+      : `<div class="empty">${icon('plant')}<h2>No words found</h2><p>${state.cards.length ? 'No words match these filters. Try a different search.' : 'Tap + to add a word, or import a CSV from Settings.'}</p>${state.cards.length ? button('reset-filters', 'Clear filters', 'btn btn-secondary') : ''}</div>`
   }</div></section>`;
 }
 function senseEditor(state, s, i, count) {
@@ -162,17 +176,17 @@ function senseEditor(state, s, i, count) {
     state.language === 'sv'
       ? 'Write a Swedish sentence…'
       : 'Use the word in a sentence…';
-  return `<fieldset class="sense-editor" data-sense="${i}"><div class="sense-head"><span class="sense-index">Meaning ${i + 1}</span>${count > 1 ? button('remove-sense', icon('trash'), 'icon-button danger', `data-sense="${i}" aria-label="Remove meaning ${i + 1}"`) : ''}</div><div class="sense-fields"><label class="field">Part of speech <span class="optional">optional</span><select name="pos" aria-label="Part of speech ${i + 1}"><option value="">—</option>${POS.map((p) => `<option value="${p}" ${s.pos === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label><label class="field">Meaning <span class="required">*</span><input name="meaning_zh" value="${e(s.meaning_zh)}" placeholder="Chinese meaning" aria-label="Meaning ${i + 1}" required></label></div><div class="examples-header"><span>Examples <span class="required">*</span></span><small>${s.example_en.length} / 5</small></div><div class="examples-inputs">${s.example_en.map((v, j) => `<div class="example-input"><span>${String(j + 1).padStart(2, '0')}</span><textarea name="example" data-sense="${i}" rows="2" aria-label="Example ${j + 1}${count > 1 ? ` for meaning ${i + 1}` : ''}" placeholder="${sample}">${e(v)}</textarea>${s.example_en.length > 1 ? button('remove-example', icon('x'), 'icon-button', `data-sense="${i}" data-index="${j}" aria-label="Remove example ${j + 1}${count > 1 ? ` for meaning ${i + 1}` : ''}"`) : ''}</div>`).join('')}</div>${s.example_en.length < 5 ? button('add-example', icon('plus') + 'Add another example', 'text-link', `data-sense="${i}"`) : ''}</fieldset>`;
+  return `<fieldset class="sense-editor" data-sense="${i}"><div class="sense-head"><span class="sense-index">Meaning ${i + 1}</span>${count > 1 ? button('remove-sense', icon('trash'), 'btn btn-ghost btn-icon danger', `data-sense="${i}" aria-label="Remove meaning ${i + 1}"`) : ''}</div><div class="sense-fields"><label class="field">Part of speech <span class="optional">optional</span><select name="pos" aria-label="Part of speech ${i + 1}"><option value="">—</option>${POS.map((p) => `<option value="${p}" ${s.pos === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label><label class="field">Meaning <span class="required">*</span><input name="meaning_zh" value="${e(s.meaning_zh)}" aria-label="Meaning ${i + 1}" required></label></div><div class="examples-header"><span>Examples <span class="required">*</span></span><small>${s.example_en.length} / 5</small></div><div class="examples-inputs">${s.example_en.map((v, j) => `<div class="example-input"><span>${String(j + 1).padStart(2, '0')}</span><textarea name="example" data-sense="${i}" rows="2" aria-label="Example ${j + 1}${count > 1 ? ` for meaning ${i + 1}` : ''}" placeholder="${sample}">${e(v)}</textarea>${s.example_en.length > 1 ? button('remove-example', icon('x'), 'btn btn-ghost btn-icon', `data-sense="${i}" data-index="${j}" aria-label="Remove example ${j + 1}${count > 1 ? ` for meaning ${i + 1}` : ''}"`) : ''}</div>`).join('')}</div>${s.example_en.length < 5 ? button('add-example', icon('plus') + 'Add another example', 'text-link', `data-sense="${i}"`) : ''}</fieldset>`;
 }
 export function formView(state) {
   const c = state.draft;
-  return `<div class="narrow">${button('library', icon('arrow-left') + 'Back to library', 'back-link')}<h1>${state.editingId ? 'Edit word' : 'Add word'}</h1><form id="card-form" class="form-card" novalidate><label class="field">Word <span class="required">*</span><input name="word_en" value="${e(c.word_en)}" placeholder="${state.language === 'sv' ? 'e.g. lagom' : 'e.g. serendipity'}" required autofocus><small id="lemma-hint" class="lemma-hint" role="status"></small></label><div class="two-col"><label class="field">Other forms <span class="optional">optional</span><input name="forms" value="${e((c.forms || []).join(', '))}" placeholder="${state.language === 'sv' ? 'e.g. skogen, skogar' : 'e.g. propelled, propelling'}"></label><label class="field">Related words <span class="optional">optional</span><input name="related" value="${e((c.related || []).join(', '))}" placeholder="e.g. scrutinize"></label></div><div class="senses">${c.senses.map((s, i) => senseEditor(state, s, i, c.senses.length)).join('')}</div>${button('add-sense', icon('plus') + 'Add another meaning', 'text-link')}${inflectionEditor(state, c)}<label class="field">Category <span class="optional">optional</span><input name="category" value="${e(c.category)}" placeholder="e.g. Everyday life" list="existing-categories"><datalist id="existing-categories">${categories(
+  return `<div class="narrow">${button('library', icon('arrow-left') + 'Back to library', 'back-link')}<h1>${state.editingId ? 'Edit word' : 'Add word'}</h1><form id="card-form" class="form-card" novalidate><label class="field">Word <span class="required">*</span><input name="word_en" value="${e(c.word_en)}" required autofocus><small id="lemma-hint" class="lemma-hint" role="status"></small></label><div class="two-col"><label class="field">Other forms <span class="optional">optional</span><input name="forms" value="${e((c.forms || []).join(', '))}"></label><label class="field">Related words <span class="optional">optional</span><input name="related" value="${e((c.related || []).join(', '))}"></label></div><div class="senses">${c.senses.map((s, i) => senseEditor(state, s, i, c.senses.length)).join('')}</div>${button('add-sense', icon('plus') + 'Add another meaning', 'text-link')}${inflectionEditor(state, c)}<label class="field">Category <span class="optional">optional</span><input name="category" value="${e(c.category)}" list="existing-categories"><datalist id="existing-categories">${categories(
     state.cards,
   )
     .map((c) => `<option value="${e(c)}">`)
     .join(
       '',
-    )}</datalist></label><label class="field">Note <span class="optional">optional</span><textarea name="note" rows="3" placeholder="Add a note…">${e(c.note)}</textarea></label><label class="check-label starred-check"><input type="checkbox" name="is_starred" ${c.is_starred ? 'checked' : ''}>${icon('star')} Star this word</label><p id="form-error" class="form-error" role="alert"></p><div class="form-actions">${button('library', 'Cancel', 'secondary')}<button class="primary" type="submit">${state.editingId ? 'Update word' : 'Save word'} ${icon('arrow-right')}</button></div></form></div>`;
+    )}</datalist></label><label class="field">Note <span class="optional">optional</span><textarea name="note" rows="3" placeholder="Add a note…">${e(c.note)}</textarea></label><label class="check-label starred-check"><input type="checkbox" name="is_starred" ${c.is_starred ? 'checked' : ''}>${icon('star')} Star this word</label><p id="form-error" class="form-error" role="alert"></p><div class="form-actions">${button('library', 'Cancel', 'btn btn-secondary')}<button class="btn btn-primary" type="submit">${state.editingId ? 'Update word' : 'Save word'}</button></div></form></div>`;
 }
 export function previewView(state, card) {
   const accepted = acceptedForms(card, state.language);
@@ -180,32 +194,45 @@ export function previewView(state, card) {
     highlight(text, accepted)
       .map(([t, hit]) => (hit ? `<mark>${e(t)}</mark>` : e(t)))
       .join('');
-  return `<div class="narrow full-bleed"><div class="detail-top">${button('library', icon('arrow-left') + 'Back to library', 'back-link')}<div class="row-actions">${button('star', icon(card.is_starred ? 'star-fill' : 'star'), `icon-button ${card.is_starred ? 'starred' : ''}`, `data-id="${e(card.id)}" aria-label="${card.is_starred ? 'Unstar' : 'Star'} word"`)}${button('edit', icon('pencil-simple'), 'icon-button', `data-id="${e(card.id)}" aria-label="Edit word"`)}${button('delete', icon('trash'), 'icon-button danger', `data-id="${e(card.id)}" aria-label="Delete word"`)}</div></div><article class="detail-card"><div class="detail-meta">${badge(card)}<span>${e(card.category || 'Uncategorized')}</span></div><div class="detail-title"><h1>${e(card.word_en)}</h1>${button('speak', icon('speaker-high'), 'audio-button', 'aria-label="Play pronunciation"')}</div><div id="dictionary-phonetic"></div>${inflectionTable(card)}${card.forms?.length ? `<div class="chip-row"><span>Forms</span>${card.forms.map((f) => `<span class="chip">${e(f)}</span>`).join('')}</div>` : ''}<div class="detail-examples detail-senses">${sensesOf(card)
+  const cards = state.cards || [];
+  const ids = (state.previewIds || []).filter((id) => cards.some((c) => c.id === id));
+  const position = ids.indexOf(card.id) + 1;
+  const senses = sensesOf(card);
+  const section = (title, inner, cls = '') =>
+    `<section class="card detail-section ${cls}"><h2 class="detail-label">${title}</h2>${inner}</section>`;
+  const chips = (label, items) =>
+    `<div class="chip-row"><span>${label}</span>${items}</div>`;
+  const table = inflectionTable(card);
+  const forms = card.forms?.length
+    ? chips('Forms', card.forms.map((f) => `<span class="chip">${e(f)}</span>`).join(''))
+    : '';
+  const related = card.related?.length
+    ? chips('Related', card.related.map((w) => button('open-related', `${e(w)} ${icon('arrow-right')}`, 'chip related', `data-word="${e(w)}"`)).join(''))
+    : '';
+  return `<div class="narrow full-bleed detail-page"><div class="detail-top">${button('library', icon('chevron-left'), 'btn btn-ghost btn-icon', 'aria-label="Back to library"')}<div class="row-actions">${button('star', icon(card.is_starred ? 'star-filled' : 'star'), `btn btn-ghost btn-icon ${card.is_starred ? 'starred' : ''}`, `data-id="${e(card.id)}" aria-label="${card.is_starred ? 'Unstar' : 'Star'} word"`)}${button('edit', icon('pencil'), 'btn btn-ghost btn-icon', `data-id="${e(card.id)}" aria-label="Edit word"`)}${button('delete', icon('trash'), 'btn btn-ghost btn-icon danger', `data-id="${e(card.id)}" aria-label="Delete word"`)}</div></div><header class="detail-head"><div class="detail-title"><h1>${e(card.word_en)}</h1>${button('speak', icon('volume'), 'audio-button', 'aria-label="Play pronunciation"')}</div><div id="dictionary-phonetic"></div><div class="detail-meta">${badge(card)}<span class="tag">${e(card.category || 'Uncategorized')}</span></div></header>${senses
     .map(
-      (s) =>
-        `<section class="detail-sense"><p class="meaning">${senseLine(s)}</p>${s.example_en.map((x) => `<p class="sense-example">${marked(x)}</p>`).join('')}</section>`,
+      (sense, i) =>
+        section(
+          senses.length > 1 ? `Meaning ${i + 1}` : 'Meaning',
+          `<p class="meaning">${senseLine(sense)}</p>${sense.example_en.length ? `<ul class="sense-examples">${sense.example_en.map((x) => `<li>${marked(x)}</li>`).join('')}</ul>` : `<p class="detail-empty">No example yet. Edit this word to add one.</p>`}`,
+        ),
     )
-    .join(
-      '',
-    )}</div>${card.note ? `<div class="note-block">${icon('note-pencil')}<p>${e(card.note)}</p></div>` : ''}${card.related?.length ? `<div class="chip-row related-row"><span>Related</span>${card.related.map((w) => button('open-related', `${e(w)} ${icon('arrow-right')}`, 'chip related', `data-word="${e(w)}"`)).join('')}</div>` : ''}<div id="dictionary-content"></div></article><div class="detail-navigation">${button('previous-word', icon('arrow-left') + 'Previous word', 'back-link')}${button('next-word', 'Next word ' + icon('arrow-right'), 'back-link')}</div></div>`;
+    .join('')}${table ? section('Inflection', table) : ''}${forms || related ? section('Related', forms + related) : ''}${card.note ? section('Note', `<p class="detail-note">${e(card.note)}</p>`) : ''}<div id="dictionary-content"></div><nav class="detail-navigation" aria-label="Browse words">${button('previous-word', icon('chevron-left'), 'btn btn-secondary btn-icon', 'aria-label="Previous word"')}<span class="detail-count">${position} of ${ids.length}</span>${button('next-word', icon('chevron-right'), 'btn btn-secondary btn-icon', 'aria-label="Next word"')}</nav></div>`;
 }
 export function importView(state) {
   const p = state.importPreview;
-  return `<div class="narrow wide">${button('library', icon('arrow-left') + 'Back to library', 'back-link')}<h1>Import CSV</h1><p class="lead">Preview your CSV before importing.</p><section class="import-card"><label class="upload-area">${icon('file-csv')}<strong>Choose your CSV file</strong><span>Word, meaning, and at least one example per word.</span><input id="csv-file" type="file" accept=".csv,text/csv"><small>English, Swedish, and Chinese column headings supported</small></label><p class="import-help">Columns: <code>word, meaning, pos, forms, category, note, example</code><br>Add up to five example columns. Duplicate words will be skipped.</p><a href="./examples/words.csv" download class="text-link">${icon('download-simple')} Download a sample CSV</a></section>${p ? `<section class="import-preview"><h2>One last look</h2><p>${p.entries.length} rows · <strong>${p.valid.length} ready</strong> · ${p.duplicates} duplicates · ${p.invalid} invalid</p><div class="import-rows">${p.entries.map((r) => `<div><span><strong>${e(r.value.word_en || `Row ${r.row}`)}</strong><small>${e(r.value.category || 'Uncategorized')}</small>${r.extra.length ? `<small>${r.extra.map(([k, v]) => `${e(k)}: ${e(v)}`).join(' · ')}</small>` : ''}</span><span class="${r.status === 'ready' ? 'success-text' : 'muted'}">${e(r.reason)}</span></div>`).join('')}</div><p id="import-error" class="form-error" role="alert"></p><div class="form-actions">${button('cancel-import', 'Cancel preview', 'secondary')}${button('confirm-import', `Import ${p.valid.length} words ` + icon('arrow-right'), 'primary', p.valid.length ? '' : 'disabled')}</div></section>` : ''}</div>`;
+  return `<div class="narrow full-bleed detail-page import-page"><div class="detail-top">${button('library', icon('chevron-left'), 'btn btn-ghost btn-icon', 'aria-label="Back to library"')}<strong class="top-title">Import CSV</strong>${button('help-import', icon('help-circle'), 'btn btn-ghost btn-icon', 'aria-label="About CSV import"')}</div><section class="card detail-section import-card"><label class="upload-area">${icon('file-type-csv')}<strong>Choose CSV file</strong><input id="csv-file" type="file" accept=".csv,text/csv"></label><a href="./examples/words.csv" download class="btn btn-secondary btn-block">${icon('download')}Download sample CSV</a></section>${p ? `<section class="import-preview"><h2>One last look</h2><p>${p.entries.length} rows · <strong>${p.valid.length} ready</strong> · ${p.duplicates} duplicates · ${p.invalid} invalid</p><div class="import-rows">${p.entries.map((r) => `<div><span><strong>${e(r.value.word_en || `Row ${r.row}`)}</strong><small>${e(r.value.category || 'Uncategorized')}</small>${r.extra.length ? `<small>${r.extra.map(([k, v]) => `${e(k)}: ${e(v)}`).join(' · ')}</small>` : ''}</span><span class="${r.status === 'ready' ? 'success-text' : 'muted'}">${e(r.reason)}</span></div>`).join('')}</div><p id="import-error" class="form-error" role="alert"></p><div class="form-actions">${button('cancel-import', 'Cancel preview', 'btn btn-secondary')}${button('confirm-import', `Import ${p.valid.length} words`, 'btn btn-primary', p.valid.length ? '' : 'disabled')}</div></section>` : ''}</div>`;
 }
-const reviewHeader = (r) =>
-  `<div class="review-top"><span>${e(MODES[r.mode])}</span>${button('exit-review', icon('x') + 'Exit session', 'back-link')}</div><div class="review-progress"><span>WORD ${String(r.index + 1).padStart(2, '0')} <span>/ ${String(r.cards.length).padStart(2, '0')}</span></span><span>${Math.round((r.index / r.cards.length) * 100)}% complete</span></div><div class="progress-track"><span style="width:${(r.index / r.cards.length) * 100}%"></span></div>`;
 const answerControls = (r) =>
   !r.revealed
-    ? button('dont-know', 'I don’t know', 'secondary large') +
-      '<button class="primary large" type="submit" form="answer-form">Check answer ' + icon('arrow-right') + '</button>'
-    : '<span class="action-spacer" aria-hidden="true"></span>' + button('next-card', 'Continue ' + icon('arrow-right'), 'primary large');
+    ? button('dont-know', 'I don’t know', 'btn btn-secondary btn-lg')
+    : '<span class="action-spacer" aria-hidden="true"></span>' + button('next-card', 'Continue', 'btn btn-primary btn-lg');
 function drillView(state) {
   const r = state.session,
     c = r.card,
     d = r.drill,
     gender = d.key === 'gender';
-  return `<div class="review-wrap">${reviewHeader(r)}<div class="review-card drill ${r.revealed ? 'revealed' : ''}"><span class="eyebrow">NAME THE FORM</span><h1>${e(c.word_en)}</h1><p class="drill-meaning">${pos(d.pos)}${e(sensesOf(c).find((s) => s.pos === d.pos)?.meaning_zh || c.meaning_zh)}</p><h2 class="prompt-meaning">${gender ? 'en or ett?' : `${e(d.label)}?`}</h2><form id="answer-form"><label class="sr-only" for="answer">Your answer</label><input id="answer" name="answer" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${gender ? 'en / ett' : `Type the ${e(d.label.toLowerCase())} form…`}" ${r.revealed ? 'disabled' : ''}><p id="answer-feedback" role="status">${r.revealed ? `The answer is <strong>${e(d.value)}</strong>` : ''}</p></form></div><div class="review-controls">${answerControls(r)}</div></div>`;
+  return `<div class="review-wrap">${reviewHeader(r)}<div class="review-card drill ${r.revealed ? 'revealed' : ''}"><h1>${e(c.word_en)}</h1><p class="drill-meaning">${pos(d.pos)}${e(sensesOf(c).find((s) => s.pos === d.pos)?.meaning_zh || c.meaning_zh)}</p><h2 class="prompt-meaning">${gender ? 'en or ett?' : `${e(d.label)}?`}</h2><p id="answer-feedback" role="status">${r.revealed ? `The answer is <strong>${e(d.value)}</strong>` : ''}</p></div><div class="review-dock">${r.revealed ? '' : `<form id="answer-form"><label class="sr-only" for="answer">Your answer</label><div class="answer-field"><input id="answer" name="answer" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${gender ? 'en / ett' : 'Type answer'}" ${r.revealed ? 'disabled' : ''}><button type="submit" class="answer-enter" aria-label="Check answer" ${r.revealed ? 'disabled' : ''}>${icon('corner-down-left')}</button></div></form>`}<div class="review-controls">${answerControls(r)}</div></div></div>`;
 }
 export function reviewView(state) {
   const r = state.session,
@@ -214,10 +241,10 @@ export function reviewView(state) {
   const flip = r.mode.startsWith('flip'),
     cloze = r.mode === 'fill_blank' ? r.cloze : null,
     sense = cloze ? cloze.sense : r.sense;
-  return `<div class="review-wrap"><div class="review-top"><span>${e(MODES[r.mode])}</span>${button('exit-review', icon('x') + 'Exit session', 'back-link')}</div><div class="review-progress"><span>WORD ${String(r.index + 1).padStart(2, '0')} <span>/ ${String(r.cards.length).padStart(2, '0')}</span></span><span>${Math.round((r.index / r.cards.length) * 100)}% complete</span></div><div class="progress-track"><span style="width:${(r.index / r.cards.length) * 100}%"></span></div><div class="review-card ${r.revealed ? 'revealed' : ''}"><span class="eyebrow">${flip ? (r.revealed ? 'ANSWER' : 'RECALL THE MEANING') : cloze ? 'FIND THE MISSING WORD' : 'SPELL THE WORD'}</span>${flip ? `<button class="flip-target" data-action="flip" aria-label="Reveal answer"><h1>${r.mode === 'flip_zh' && !r.revealed ? senseLine(sense) : e(c.word_en)}</h1>${r.revealed ? `<p class="meaning">${sensesOf(c).map(senseLine).join('<br>')}</p><p class="review-example">${e(r.example)}</p>` : `<span>${icon('arrows-clockwise')} Click to reveal</span>`}</button>` : `<h2 class="prompt-meaning">${senseLine(sense)}</h2><p class="review-example">${cloze ? `${e(cloze.before)}<span class="blank">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>${e(cloze.after)}` : e(r.example)}</p><form id="answer-form"><label class="sr-only" for="answer">Your answer</label><input id="answer" name="answer" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type the ${state.language === 'sv' ? 'Swedish' : 'English'} word…" ${r.revealed ? 'disabled' : ''}><p id="answer-feedback" role="status">${r.revealed ? `The answer is <strong>${e(cloze?.answer || c.word_en)}</strong>` : ''}</p></form>`}</div><div class="review-controls">${flip ? (r.revealed ? button('fail', icon('arrow-counter-clockwise') + 'I forgot', 'secondary large') + button('pass', icon('check') + 'I knew it', 'primary large') : '<span class="action-spacer" aria-hidden="true"></span>' + button('flip', 'Show answer ' + icon('arrows-clockwise'), 'primary large')) : !r.revealed ? button('dont-know', 'I don’t know', 'secondary large') + '<button class="primary large" type="submit" form="answer-form">Check answer ' + icon('arrow-right') + '</button>' : '<span class="action-spacer" aria-hidden="true"></span>' + button('next-card', 'Continue ' + icon('arrow-right'), 'primary large')}</div></div>`;
+  return `<div class="review-wrap">${reviewHeader(r)}<div class="review-card ${r.revealed ? 'revealed' : ''}">${flip ? `<button class="flip-target" data-action="flip" aria-label="Reveal answer"><h1>${r.mode === 'flip_zh' && !r.revealed ? senseLine(sense) : e(c.word_en)}</h1>${r.revealed ? `<p class="meaning">${sensesOf(c).map(senseLine).join('<br>')}</p><p class="review-example">${e(r.example)}</p>` : ``}</button>` : `<h2 class="prompt-meaning">${senseLine(sense)}</h2><p class="review-example">${cloze ? `${e(cloze.before)}<span class="blank">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>${e(cloze.after)}` : e(r.example)}</p><p id="answer-feedback" role="status">${r.revealed ? `The answer is <strong>${e(cloze?.answer || c.word_en)}</strong>` : ''}</p>`}</div><div class="review-dock">${flip ? '' : `${r.revealed ? '' : `<form id="answer-form"><label class="sr-only" for="answer">Your answer</label><div class="answer-field"><input id="answer" name="answer" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type answer" ${r.revealed ? 'disabled' : ''}><button type="submit" class="answer-enter" aria-label="Check answer" ${r.revealed ? 'disabled' : ''}>${icon('corner-down-left')}</button></div></form>`}`}<div class="review-controls">${flip ? (r.revealed ? button('fail', icon('arrow-back-up') + 'I forgot', 'btn btn-secondary btn-lg') + button('pass', icon('check') + 'I knew it', 'btn btn-primary btn-lg') : '<span class="action-spacer" aria-hidden="true"></span>' + button('flip', 'Show answer ' + icon('refresh'), 'btn btn-primary btn-lg')) : !r.revealed ? button('dont-know', 'I don’t know', 'btn btn-secondary btn-lg') : '<span class="action-spacer" aria-hidden="true"></span>' + button('next-card', 'Continue', 'btn btn-primary btn-lg')}</div></div></div>`;
 }
 export function resultView(state) {
   const r = state.session,
     wrong = r.results.filter((x) => !x.pass);
-  return `<div class="result-wrap"><div class="result-symbol ${wrong.length ? 'warm' : ''}">${icon(wrong.length ? 'plant' : 'seal-check')}</div><h1>Session complete</h1><div class="result-score ${wrong.length ? 'warm' : ''}"><strong>${r.results.length - wrong.length}<span> / ${r.results.length}</span></strong><p>words recalled correctly</p></div>${wrong.length ? `<section class="revisit"><h2>Worth another look</h2>${wrong.map((x) => `<span>${e(x.word)}</span>`).join('')}</section>` : ''}<p class="sync-status ${state.sync === 'failed' ? 'form-error' : ''}" role="status">${state.sync === 'saved' ? 'Your progress is saved.' : state.sync === 'failed' ? 'Sync failed. Your results are still here. Please retry before leaving.' : 'Saving your progress…'}</p><div class="result-actions">${state.sync === 'failed' ? button('retry-sync', 'Retry saving', 'primary') : button('finish', 'Back to today ' + icon('arrow-right'), 'primary', state.sync === 'saved' ? '' : 'disabled')}</div></div>`;
+  return `<div class="result-wrap"><div class="result-symbol ${wrong.length ? 'warm' : ''}">${icon(wrong.length ? 'plant' : 'rosette-discount-check')}</div><h1>Session complete</h1><div class="result-score ${wrong.length ? 'warm' : ''}"><strong>${r.results.length - wrong.length}<span> / ${r.results.length}</span></strong><p>words recalled correctly</p></div>${wrong.length ? `<section class="revisit"><h2>Worth another look</h2>${wrong.map((x) => `<span>${e(x.word)}</span>`).join('')}</section>` : ''}<p class="sync-status ${state.sync === 'failed' ? 'form-error' : ''}" role="status">${state.sync === 'saved' ? 'Your progress is saved.' : state.sync === 'failed' ? 'Sync failed. Your results are still here. Please retry before leaving.' : 'Saving your progress…'}</p><div class="result-actions">${state.sync === 'failed' ? button('retry-sync', 'Retry saving', 'btn btn-primary') : button('finish', 'Back to today', 'btn btn-primary', state.sync === 'saved' ? '' : 'disabled')}</div></div>`;
 }

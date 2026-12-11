@@ -4,7 +4,7 @@ import {initialStats,applyResult,summary,filterCards,normalize,validateCard,esca
 import {clozeFor,ReviewSession,forms} from '../js/review.js';
 import {prepareImport,fieldFor} from '../js/import.js';
 import {MockStore,callWithTimeout,chunks} from '../js/data.js';
-import {speechLanguage,ttsURL,dictionary} from '../js/services.js';
+import {speechLanguage,ttsURL,dictionary,wordOfTheDay,wotdKey} from '../js/services.js';
 import * as views from '../js/views.js';
 const now=new Date(2026,8,21,16,30);
 const card=(override={})=>({id:'1',word_en:'wander',meaning_zh:'漫步',category:'Life',note:'a note',example_en:['We wander through the streets.'],created_at:new Date(2026,8,20),review_stats:initialStats(),...override});
@@ -39,3 +39,8 @@ test('bounded timeout and successful response',async()=>{assert.equal(await call
 test('TTS language and encoded query',()=>{assert.equal(speechLanguage('en'),'en-US');assert.equal(speechLanguage('sv'),'sv-SE');const url=new URL(ttsURL('tack så mycket','sv'));assert.equal(url.searchParams.get('tl'),'sv');assert.equal(url.searchParams.get('q'),'tack så mycket');});
 test('dictionary unavailable is harmless',async()=>{const original=global.fetch;try{global.fetch=async()=>{throw Error('offline');};assert.equal(await dictionary('word'),null);global.fetch=async()=>({ok:false});assert.equal(await dictionary('word'),null);}finally{global.fetch=original;}});
 test('dictionary caps synonyms and definitions',async()=>{const original=global.fetch;try{global.fetch=async()=>({ok:true,json:async()=>[{phonetic:'/x/',meanings:[{partOfSpeech:'noun',synonyms:['a','b','c','d','e','f'],definitions:[{definition:'one'},{definition:'two'},{definition:'three'}]}]}]});const result=await dictionary(' Word ');assert.equal(result.synonyms.length,5);assert.equal(result.definitions[0][1].length,2);}finally{global.fetch=original;}});
+
+test('dictionary returns antonyms capped at five',async()=>{const original=global.fetch;try{global.fetch=async()=>({ok:true,json:async()=>[{meanings:[{partOfSpeech:'adjective',antonyms:['a','b','c'],definitions:[{definition:'one',antonyms:['d','e','f']}]}]}]});const result=await dictionary('happy');assert.deepEqual(result.antonyms,['a','b','c','d','e']);}finally{global.fetch=original;}});
+
+test('wotdKey uses the UTC date',()=>{assert.equal(wotdKey(new Date('2026-12-11T23:30:00Z')),'2026-12-11');});
+test('wordOfTheDay reads word and first definition, and fails quietly',async()=>{const original=global.fetch,store=new Map(),ls=global.localStorage,DP=global.DOMParser;try{global.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};global.DOMParser=class{parseFromString(){const nodes={'#WOTD-rss-title':{firstChild:{nodeType:3,textContent:'latke'},textContent:'latke n'},'#WOTD-rss-description li':{textContent:' A pancake. '}};return{querySelector:s=>nodes[s]||null};}};global.fetch=async()=>({ok:true,json:async()=>({parse:{text:'<x/>'}})});const w=await wordOfTheDay({date:new Date('2026-12-11T00:00:00Z')});assert.equal(w.word,'latke');assert.equal(w.definition,'A pancake.');global.fetch=async()=>{throw Error('offline');};const again=await wordOfTheDay({date:new Date('2026-12-11T00:00:00Z')});assert.equal(again.word,'latke');global.localStorage={getItem:()=>null,setItem(){}};assert.equal(await wordOfTheDay({date:new Date('2026-12-12T00:00:00Z')}),null);}finally{global.fetch=original;global.localStorage=ls;global.DOMParser=DP;}});

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ui.css demo</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  :root { --background:#f8f8f4; --card:#edf1e8; --popover:#fff; --foreground:#293d35; --muted-foreground:#68755e;
+    --border:#e4e7df; --primary:#315b46; --primary-foreground:#fff; --primary-deep:#254533; --accent-soft:#e1e8d9;
+    --warn:#9b6b39; --destructive:#af5e4e; --radius-4:4px; --radius-8:8px; --radius-12:12px; --radius-16:16px;
+    --font-sans: system-ui, sans-serif; }
+  body { margin:0; background:var(--background); color:var(--foreground); font-family:var(--font-sans); }
+  main { max-width:512px; margin:0 auto; padding:0 16px 120px; }
+  section { margin-bottom:28px; } .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+</style>
+</head>
+<body>
+<main>
+  <header class="page-header">
+    <button class="btn btn-ghost btn-icon" aria-label="Back">&lsaquo;</button>
+    <div><p class="eyebrow">Eyebrow</p><h1 class="title">Title</h1></div>
+  </header>
+
+  <section><p class="eyebrow">Buttons</p><div class="row">
+    <button class="btn btn-primary">Primary</button><button class="btn btn-secondary">Secondary</button>
+    <button class="btn btn-outline">Outline</button><button class="btn btn-ghost">Ghost</button>
+    <button class="btn btn-destructive">Delete</button><button class="btn btn-link">Link</button>
+    <button class="btn btn-primary btn-sm">Small</button><button class="btn btn-primary btn-lg">Large</button>
+    <button class="btn btn-primary" disabled>Disabled</button><button class="btn btn-outline btn-icon" aria-label="Add">+</button>
+  </div><p></p><button class="btn btn-primary btn-block">Block</button></section>
+
+  <section><p class="eyebrow">Badges &amp; chips</p><div class="row">
+    <span class="badge">Default</span><span class="badge badge-secondary">Secondary</span><span class="badge badge-outline">Outline</span>
+    <span class="badge badge-new">New</span><span class="badge badge-learning">Learning</span><span class="badge badge-mastered">Mastered</span>
+    <button class="chip" aria-pressed="true">Active</button><button class="chip">Chip</button>
+  </div></section>
+
+  <section><p class="eyebrow">Card &amp; list</p>
+    <div class="card"><div class="card-header"><h2 class="card-title">Card title</h2><p class="card-desc">Description text</p></div>
+      <div class="card-content">Body content.</div><div class="card-footer"><button class="btn btn-primary btn-sm">Action</button></div></div>
+    <button class="list-row">Tappable row <span class="badge badge-new" style="margin-left:auto">New</span></button>
+    <button class="list-row">Another row</button>
+  </section>
+
+  <section><p class="eyebrow">Forms</p>
+    <label class="search-field"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/></svg><input placeholder="Search"></label><p></p>
+    <label class="field-label" for="a">Word</label><input id="a" class="input" placeholder="Text"><p class="field-hint">Hint text</p>
+    <label class="field-label" for="b">Language</label><select id="b" class="select"><option>English</option><option>Swedish</option></select><p></p>
+    <label class="field-label" for="c">Note</label><textarea id="c" class="textarea" aria-invalid="true"></textarea><p class="field-error">Required</p>
+    <label class="check-row"><input type="checkbox" checked> Starred only</label>
+    <button class="check-row" role="checkbox" aria-checked="false">Custom checkbox</button>
+  </section>
+
+  <section><p class="eyebrow">Segmented, progress, skeleton, empty</p>
+    <div class="segmented"><button aria-pressed="true">EN</button><button aria-pressed="false">SV</button></div><p></p>
+    <div class="progress" style="--value:60%"><span class="progress-bar"></span></div><p></p>
+    <div class="skeleton" style="height:40px"></div>
+    <div class="empty-state"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/></svg><p>Nothing here yet</p></div>
+  </section>
+
+  <section><div class="row">
+    <button class="btn btn-outline" onclick="d.showModal()">Dialog</button>
+    <button class="btn btn-outline" onclick="s.showModal()">Sheet</button></div></section>
+</main>
+
+<dialog id="d" class="dialog"><h2 class="dialog-title">Dialog</h2><p class="dialog-desc">Are you sure?</p>
+  <div class="dialog-actions"><button class="btn btn-outline" onclick="d.close()">Cancel</button><button class="btn btn-primary" onclick="d.close()">OK</button></div></dialog>
+<dialog id="s" class="sheet animate sheet-up"><h2 class="dialog-title">Sheet</h2><p class="dialog-desc">Bottom sheet.</p>
+  <button class="check-row" role="checkbox" aria-checked="true">Option</button>
+  <div class="dialog-actions"><button class="btn btn-primary btn-block" onclick="s.close()">Done</button></div></dialog>
+
+<div class="toast" role="status">Saved</div>
+<button class="fab" aria-label="Add">+</button>
+<nav class="tabbar">
+  <a class="tab" href="#" aria-current="page"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="6"/></svg>Words</a>
+  <a class="tab" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="12" height="12" rx="2"/></svg>Review</a>
+  <a class="tab" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 10h12"/></svg>Settings</a>
+</nav>
+</body>
+</html>

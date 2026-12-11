@@ -9,14 +9,17 @@ import {
   inflectionCells,
   modeAvailable,
   normalize,
+  hasMeaning,
+  todayCounts,
   LANGUAGES,
 } from './core.js';
 import { MockStore, callWithTimeout } from './data.js';
 import { ReviewSession, clozeFor, forms } from './review.js';
 import { parseCSV, prepareImport } from './import.js';
-import { dictionary, speak } from './services.js';
+import { dictionary, speak, wordOfTheDay } from './services.js';
 import * as V from './views.js';
 import { watchKeyboardViewport } from './viewport.js';
+import './pwa.js';
 watchKeyboardViewport();
 const root = document.querySelector('#app');
 const emptySense = () => ({ pos: '', meaning_zh: '', example_en: [''] });
@@ -36,6 +39,7 @@ const defaultFilters = () => ({
   type: 'word',
   category: 'ALL',
   starred: false,
+  incomplete: false,
 });
 let storedLanguage = 'en';
 try {
@@ -54,11 +58,11 @@ const state = {
     category: 'ALL',
     limit: 10,
     due: true,
-    mode: 'flip_en',
+    mode: 'auto',
   },
   filters: defaultFilters(),
   libraryFiltersOpen: false,
-  customOpen: false,
+  practiceMoreOpen: false,
   previewId: null,
   previewIds: [],
   editingId: null,
@@ -70,6 +74,8 @@ const state = {
   busy: false,
   loading: false,
   loadError: '',
+  spotlight: null,
+  spotlightFlipped: false,
 };
 let store,
   authModule,
@@ -99,7 +105,8 @@ function renderLogin(error = '') {
   root.innerHTML = V.loginView(error);
 }
 function candidates() {
-  const all = filterCards(state.cards, state.settings);
+  state.counts = todayCounts(state.cards);
+  const all = filterCards(state.cards, state.settings).filter(hasMeaning);
   const mode = state.settings.mode;
   state.available =
     mode === 'fill_blank'
@@ -109,6 +116,20 @@ function candidates() {
         : all;
   state.excluded = all.length - state.available.length;
 }
+// Today shows one random word from the library as a flippable card. It stays
+// the same across re-renders until the user asks for another.
+function pickSpotlight(forceNew = false) {
+  const pool = state.cards.filter(hasMeaning);
+  const current = state.spotlight && pool.find((c) => c.id === state.spotlight.id);
+  if (current && !forceNew) {
+    state.spotlight = current;
+    return;
+  }
+  const others = pool.filter((c) => c.id !== state.spotlight?.id);
+  const from = others.length ? others : pool;
+  state.spotlight = from.length ? from[Math.floor(Math.random() * from.length)] : null;
+  state.spotlightFlipped = false;
+}
 function render() {
   dictionaryController?.abort();
   if (!state.user) {
@@ -116,12 +137,13 @@ function render() {
     return;
   }
   candidates();
+  pickSpotlight();
   let body = '';
   if (state.loading)
     body =
       '<div class="empty"><span class="loader"></span><h2>Gathering your words…</h2></div>';
   else if (state.loadError)
-    body = `<div class="empty"><h2>Your words couldn’t load.</h2><p>${e(state.loadError)}</p>${V.button('reload', 'Try again', 'primary')}</div>`;
+    body = `<div class="empty"><h2>Your words couldn’t load.</h2><p>${e(state.loadError)}</p>${V.button('reload', 'Try again', 'btn btn-primary')}</div>`;
   else
     switch (state.page) {
       case 'settings':
@@ -169,24 +191,31 @@ function render() {
   )
     loadDictionary();
   if (state.page === 'review') document.querySelector('#answer')?.focus();
-  if (state.page === 'today') animateCounts();
+  if (state.page === 'today' && !state.loading && !state.loadError)
+    loadWordOfTheDay();
 }
-function animateCounts() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const nodes = [...root.querySelectorAll('[data-count]')];
-  const start = performance.now();
-  const tick = (now) => {
-    const progress = Math.min((now - start) / 650, 1);
-    nodes.forEach((n) => {
-      if (n.isConnected)
-        n.textContent = String(
-          Math.round(Number(n.dataset.count) * (1 - (1 - progress) ** 3)),
-        );
-    });
-    if (progress < 1 && nodes.some((n) => n.isConnected))
-      requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+async function loadWordOfTheDay() {
+  const slot = document.querySelector('#wotd-slot');
+  if (!slot || state.language !== 'en') return;
+  const w = await wordOfTheDay();
+  if (!w || state.page !== 'today') return;
+  showWotd(w);
+}
+const hasWord = (w) =>
+  state.cards.some((c) => c.word_en?.trim().toLowerCase() === w.word.toLowerCase());
+function showWotd(w) {
+  const target = document.querySelector('#wotd-slot');
+  if (!target || state.page !== 'today' || state.language !== 'en') return;
+  target.innerHTML = V.wotdCard(w);
+}
+// Swap in a word from an earlier day's Wiktionary word of the day.
+async function nextWotd() {
+  const shown = document.querySelector('.wotd-word')?.textContent;
+  for (let tries = 0; tries < 6; tries++) {
+    const date = new Date(Date.now() - (1 + Math.floor(Math.random() * 700)) * 864e5);
+    const w = await wordOfTheDay({ date });
+    if (w && w.word !== shown && !hasWord(w)) return showWotd(w);
+  }
 }
 async function loadDictionary() {
   const id = state.previewId,
@@ -213,7 +242,7 @@ async function loadDictionary() {
     interjection: 'interj.',
   };
   document.querySelector('#dictionary-content').innerHTML =
-    `${data.synonyms.length ? `<div class="synonyms"><span class="eyebrow">NEARBY WORDS</span><p>${data.synonyms.map((s) => `<span>${e(s)}</span>`).join('')}</p></div>` : ''}${data.definitions.length ? `<details class="definitions"><summary>Other definitions ${V.icon('caret-down')}</summary>${data.definitions.map(([part, defs]) => `<p><strong>${e(abbreviations[part] || part)}</strong> ${defs.map(e).join('<br>')}</p>`).join('')}</details>` : ''}`;
+    `${data.synonyms.length || data.antonyms.length ? `<div class="dict-pair">${data.synonyms.length ? `<section class="card detail-section"><h2 class="detail-label">Nearby words</h2><p class="synonym-list">${data.synonyms.map((s) => `<button type="button" class="chip related" data-action="open-related" data-word="${e(s)}">${e(s)}</button>`).join('')}</p></section>` : ''}${data.antonyms.length ? `<section class="card detail-section"><h2 class="detail-label">Opposite words</h2><p class="synonym-list">${data.antonyms.map((s) => `<button type="button" class="chip related" data-action="open-related" data-word="${e(s)}">${e(s)}</button>`).join('')}</p></section>` : ''}</div>` : ''}${data.definitions.length ? `<section class="card detail-section definitions"><h2 class="detail-label">Other definitions</h2>${data.definitions.map(([part, defs]) => `<p><strong>${e(abbreviations[part] || part)}</strong> ${defs.map(e).join('<br>')}</p>`).join('')}</section>` : ''}`;
 }
 async function loadCards() {
   const version = ++requestVersion,
@@ -249,6 +278,7 @@ async function ensureAuth() {
         if (user) {
           state.page = 'today';
           await loadCards();
+          consumeAddParam();
         } else renderLogin();
       });
       // Prepare the provider ahead of the click, without blocking existing sessions.
@@ -265,7 +295,7 @@ async function ensureAuth() {
 function confirmDialog(title, message, confirmText = 'Confirm') {
   const dialog = document.querySelector('#confirm-dialog'),
     previous = document.activeElement;
-  dialog.innerHTML = `<form method="dialog"><span class="dialog-symbol">${V.icon('question')}</span><h2 id="dialog-title">${e(title)}</h2><p>${e(message)}</p><div class="form-actions"><button value="cancel" class="secondary">Cancel</button><button value="confirm" class="primary">${e(confirmText)}</button></div></form>`;
+  dialog.innerHTML = `<form method="dialog"><h2 id="dialog-title">${e(title)}</h2><p>${e(message)}</p><div class="form-actions"><button value="cancel" class="btn btn-secondary">Cancel</button><button value="confirm" class="btn btn-primary">${e(confirmText)}</button></div></form>`;
   dialog.returnValue = '';
   dialog.showModal();
   return new Promise((resolve) => {
@@ -538,7 +568,31 @@ async function confirmImport() {
     state.busy = false;
   }
 }
+async function setLanguage(language) {
+  if (!LANGUAGES[language] || language === state.language) return;
+  if (
+    state.page === 'review' ||
+    (state.page === 'result' && state.sync !== 'saved')
+  ) {
+    toast('Finish or exit your review before changing languages.');
+    return;
+  }
+  state.language = language;
+  if (!modeAvailable(state.settings.mode, state.language))
+    state.settings.mode = 'auto';
+  try {
+    localStorage.setItem('just-word-language-mode', state.language);
+  } catch {}
+  state.filters = defaultFilters();
+  state.settings.category = 'ALL';
+  state.page = ['today', 'library', 'settings'].includes(state.page)
+    ? state.page
+    : 'today';
+  state.cards = [];
+  await loadCards();
+}
 const actions = {
+  'set-language': (el) => setLanguage(el.dataset.lang),
   async login() {
     const btn = root.querySelector('[data-action="login"]');
     btn.disabled = true;
@@ -585,14 +639,41 @@ const actions = {
       renderLogin();
     } else await authModule.logout();
   },
+  'quick-add': () => openQuickAdd(),
+  'open-practice': () => openPractice(),
+  'add-wotd': (el) => openQuickAdd(el.dataset.word),
+  'next-wotd': async (el) => {
+    el.classList.add('is-busy');
+    await nextWotd();
+    el.classList.remove('is-busy');
+  },
+  'help-import': () =>
+    openHelp(
+      'CSV import',
+      `<p>Each row needs a word, a meaning and at least one example.</p><p>Columns: <code>word, meaning, pos, forms, category, note, example</code></p><p>Add up to five example columns. English, Swedish and Chinese column headings are supported. Duplicate words are skipped.</p>`,
+    ),
+  'flip-spotlight': (el) => {
+    state.spotlightFlipped = !state.spotlightFlipped;
+    el.classList.toggle('is-flipped', state.spotlightFlipped);
+    el.setAttribute('aria-pressed', String(state.spotlightFlipped));
+  },
+  'shuffle-spotlight': () => {
+    pickSpotlight(true);
+    render();
+  },
+  async 'show-incomplete'() {
+    state.filters = { ...defaultFilters(), incomplete: true };
+    state.libraryFiltersOpen = true;
+    await navigate('library');
+  },
   today: () => navigate('today'),
   settings: () => navigate('settings'),
   library: () => navigate('library'),
   reload: () => loadCards(),
-  async add() {
+  async add(_el, draft) {
     if (!(await canLeave())) return;
     state.editingId = null;
-    state.draft = emptyDraft();
+    state.draft = draft || emptyDraft();
     await navigate('form');
   },
   async edit(el) {
@@ -633,10 +714,10 @@ const actions = {
     state.filters = defaultFilters();
     render();
   },
-  'toggle-library-filters': () => {
-    state.libraryFiltersOpen = !state.libraryFiltersOpen;
-    render();
-    root.querySelector('[data-action="toggle-library-filters"]')?.focus({ preventScroll: true });
+  'open-filters': () => {
+    if (filterDialog.open) return;
+    filterDialog.innerHTML = V.filterSheetView(state, filterCount());
+    filterDialog.showModal();
   },
   'add-example': (el) => {
     captureDraft();
@@ -672,7 +753,7 @@ const actions = {
       [c.word_en, ...(c.forms || [])].some((w) => normalize(w) === word),
     );
     if (!card) {
-      toast(`"${el.dataset.word}" isn’t in your library yet.`);
+      openQuickAdd(el.dataset.word);
       return;
     }
     state.previewId = card.id;
@@ -725,6 +806,266 @@ function movePreview(direction) {
   state.previewId = ids[(index + direction + ids.length) % ids.length];
   render();
 }
+// Practice options live in a bottom sheet so Today stays quiet.
+const practiceDialog = document.createElement('dialog');
+practiceDialog.id = 'practice-dialog';
+practiceDialog.setAttribute('aria-labelledby', 'practice-title');
+document.body.append(practiceDialog);
+function applySetting(name, value, checked) {
+  const f = state.settings;
+  f[name] =
+    name === 'due'
+      ? checked
+      : name === 'starred'
+        ? value === 'true'
+        : name === 'limit'
+          ? Number(value)
+          : value;
+  if (f.type === 'phrase' && ['fill_blank', 'inflection'].includes(f.mode)) f.mode = 'auto';
+}
+function refreshPractice(focusName) {
+  render();
+  practiceDialog.innerHTML = V.practiceView(state);
+  if (focusName)
+    practiceDialog.querySelector(`[name="${focusName}"]`)?.focus({ preventScroll: true });
+}
+function openPractice() {
+  if (practiceDialog.open) return;
+  practiceDialog.innerHTML = V.practiceView(state);
+  practiceDialog.showModal();
+}
+practiceDialog.addEventListener('click', (event) => {
+  const t = event.target;
+  if (t === practiceDialog || t.closest('[data-practice="close"]')) practiceDialog.close();
+  else if (t.closest('[data-practice="start"]')) {
+    practiceDialog.close();
+    startReview();
+  } else if (t.closest('[data-limit]')) {
+    applySetting('limit', t.closest('[data-limit]').dataset.limit);
+    refreshPractice();
+  } else if (t.closest('[data-set]')) {
+    const b = t.closest('[data-set]');
+    applySetting(b.dataset.set, b.dataset.value);
+    refreshPractice();
+  }
+});
+practiceDialog.addEventListener('change', (event) => {
+  const el = event.target;
+  if (!el.name) return;
+  applySetting(el.name, el.value, el.checked);
+  refreshPractice(el.name);
+});
+practiceDialog.addEventListener('toggle', (event) => {
+  if (event.target.matches('.practice-more')) state.practiceMoreOpen = event.target.open;
+}, true);
+// Library filters use the same bottom sheet as practice options.
+const filterDialog = document.createElement('dialog');
+filterDialog.id = 'filter-dialog';
+filterDialog.setAttribute('aria-labelledby', 'filter-title');
+document.body.append(filterDialog);
+const filterCount = () => filterCards(state.cards, state.filters).length;
+function refreshFilters() {
+  render();
+  filterDialog.innerHTML = V.filterSheetView(state, filterCount());
+}
+filterDialog.addEventListener('click', (event) => {
+  const t = event.target;
+  if (t === filterDialog || t.closest('[data-filter="close"]')) filterDialog.close();
+  else if (t.closest('[data-filter="reset"]')) {
+    const search = state.filters.search;
+    state.filters = { ...defaultFilters(), search };
+    refreshFilters();
+  } else if (t.closest('[data-set]')) {
+    const b = t.closest('[data-set]');
+    state.filters[b.dataset.set] = b.dataset.value;
+    refreshFilters();
+  }
+});
+filterDialog.addEventListener('change', (event) => {
+  const el = event.target;
+  if (!el.name) return;
+  state.filters[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+  refreshFilters();
+});
+// Swipe the Today card sideways to draw another word.
+let swipe = null;
+let swiped = false;
+root.addEventListener('pointerdown', (event) => {
+  const card = event.target.closest('.spot-flip');
+  swipe = card ? { x: event.clientX, y: event.clientY } : null;
+});
+root.addEventListener('pointerup', (event) => {
+  if (!swipe) return;
+  const dx = event.clientX - swipe.x,
+    dy = event.clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  swiped = true;
+  setTimeout(() => (swiped = false), 0);
+  pickSpotlight(true);
+  render();
+  const next = root.querySelector('.spot-flip');
+  next?.classList.add(dx < 0 ? 'slide-from-right' : 'slide-from-left');
+});
+root.addEventListener('pointercancel', () => (swipe = null));
+root.addEventListener(
+  'click',
+  (event) => {
+    if (swiped && event.target.closest('.spot-flip')) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+  },
+  true,
+);
+// Quick capture: a bottom sheet that saves a word with as little as its spelling.
+const helpDialog = document.createElement('dialog');
+helpDialog.id = 'help-dialog';
+helpDialog.setAttribute('aria-labelledby', 'help-title');
+document.body.append(helpDialog);
+helpDialog.addEventListener('click', (event) => {
+  if (event.target === helpDialog || event.target.closest('[data-help="close"]'))
+    helpDialog.close();
+});
+function openHelp(title, body) {
+  helpDialog.innerHTML = `<div class="quick-head"><h2 id="help-title">${title}</h2><button type="button" class="btn btn-ghost btn-icon" data-help="close" aria-label="Close">${V.icon('x')}</button></div><div class="help-body">${body}</div>`;
+  helpDialog.showModal();
+}
+const quickDialog = document.createElement('dialog');
+quickDialog.id = 'quick-dialog';
+quickDialog.setAttribute('aria-labelledby', 'quick-title');
+document.body.append(quickDialog);
+let quickBusy = false;
+function openQuickAdd(word = '') {
+  if (!state.user || state.loading || quickDialog.open) return;
+  quickDialog.innerHTML = V.quickAddView(state, word);
+  quickDialog.showModal();
+  const input = quickDialog.querySelector('[name="word"]');
+  input.focus();
+  if (word) {
+    quickDialog.querySelector('#quick-hint').textContent = lemmaHint(word);
+    scheduleLookup(word);
+  }
+}
+quickDialog.addEventListener('click', (event) => {
+  if (event.target === quickDialog || event.target.closest('[data-quick="close"]'))
+    quickDialog.close();
+  else if (event.target.closest('[data-quick="advanced"]')) {
+    // Carry what was typed over to the full form.
+    const form = quickDialog.querySelector('#quick-form');
+    const value = (name) => String(form.elements[name]?.value || '').trim();
+    const draft = emptyDraft();
+    draft.word_en = value('word');
+    draft.senses[0].meaning_zh = value('meaning');
+    if (value('sentence')) draft.senses[0].example_en = [value('sentence')];
+    quickDialog.close();
+    actions.add(null, draft);
+  }
+});
+const POS_SHORT = {
+  noun: 'n.',
+  verb: 'v.',
+  adjective: 'adj.',
+  adverb: 'adv.',
+  pronoun: 'pron.',
+  preposition: 'prep.',
+  conjunction: 'conj.',
+  interjection: 'interj.',
+};
+// English only: look the word up so the note starts with its phonetic and first
+// definition. Best effort; saving never waits on it.
+let quickLookup = null,
+  lookupTimer,
+  lookupController;
+const lookupNote = (data) => {
+  const [part, defs] = data.definitions[0] || [];
+  return [data.phonetic, defs?.[0] && `${POS_SHORT[part] || part} ${defs[0]}`]
+    .filter(Boolean)
+    .join(' · ');
+};
+function scheduleLookup(word) {
+  clearTimeout(lookupTimer);
+  lookupController?.abort();
+  quickLookup = null;
+  const preview = quickDialog.querySelector('#quick-preview');
+  if (preview) preview.textContent = '';
+  const clean = word.trim();
+  if (state.language !== 'en' || clean.length < 2) return;
+  lookupTimer = setTimeout(async () => {
+    lookupController = new AbortController();
+    const data = await dictionary(clean, { signal: lookupController.signal });
+    const note = data && lookupNote(data);
+    const input = quickDialog.querySelector('[name="word"]');
+    if (!note || !input || input.value.trim() !== clean) return;
+    quickLookup = { word: clean, note };
+    preview.textContent = note;
+  }, 450);
+}
+quickDialog.addEventListener('input', (event) => {
+  if (event.target.name !== 'word') return;
+  quickDialog.querySelector('#quick-hint').textContent = lemmaHint(event.target.value);
+  scheduleLookup(event.target.value);
+});
+quickDialog.addEventListener('close', () => {
+  clearTimeout(lookupTimer);
+  lookupController?.abort();
+});
+quickDialog.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (quickBusy) return;
+  const form = event.target,
+    data = new FormData(form),
+    status = form.querySelector('#quick-status'),
+    sentence = String(data.get('sentence') || '').trim();
+  const { value, error } = validateCard(
+    {
+      word_en: data.get('word'),
+      note: quickLookup?.word === String(data.get('word')).trim() ? quickLookup.note : '',
+      senses: [
+        {
+          pos: '',
+          meaning_zh: data.get('meaning'),
+          example_en: sentence ? [sentence] : [],
+        },
+      ],
+    },
+    state.cards,
+    null,
+    { partial: true },
+  );
+  status.classList.toggle('error', !!error);
+  if (error) {
+    status.textContent = error;
+    return;
+  }
+  quickBusy = true;
+  form.querySelectorAll('input,button').forEach((el) => (el.disabled = true));
+  const lang = state.language;
+  try {
+    await store.save(lang, null, value);
+    const cards = await store.list(lang);
+    if (lang === state.language) {
+      state.cards = cards;
+      if (!['review', 'result', 'form'].includes(state.page)) render();
+    }
+    form.reset();
+    quickLookup = null;
+    form.querySelector('#quick-hint').textContent = '';
+    form.querySelector('#quick-preview').textContent = '';
+    status.textContent = `Added “${value.word_en}”. ${cards.length} words in your library.`;
+  } catch (err) {
+    status.classList.add('error');
+    status.textContent = err.message || 'Could not save. Please try again.';
+    if (err.code === 'permission-denied') {
+      quickDialog.close();
+      await handleError(err);
+    }
+  } finally {
+    quickBusy = false;
+    form.querySelectorAll('input,button').forEach((el) => (el.disabled = false));
+    form.querySelector('[name="word"]')?.focus();
+  }
+});
 root.addEventListener('click', async (event) => {
   const target = event.target.closest('[data-action]');
   if (!target) return;
@@ -742,54 +1083,11 @@ root.addEventListener('submit', (event) => {
   if (event.target.id === 'card-form') saveCard(event.target);
   if (event.target.id === 'answer-form') answer(event.target);
 });
-root.addEventListener(
-  'toggle',
-  (event) => {
-    if (event.target.matches('.customize'))
-      state.customOpen = event.target.open;
-  },
-  true,
-);
 root.addEventListener('change', async (event) => {
   const el = event.target;
   if (state.busy) return;
-  if (el.id === 'language') {
-    if (
-      state.page === 'review' ||
-      (state.page === 'result' && state.sync !== 'saved')
-    ) {
-      el.value = state.language;
-      toast('Finish or exit your review before changing languages.');
-      return;
-    }
-    state.language = el.value;
-    if (!modeAvailable(state.settings.mode, state.language))
-      state.settings.mode = 'flip_en';
-    try {
-      localStorage.setItem('just-word-language-mode', state.language);
-    } catch {}
-    state.filters = defaultFilters();
-    state.settings.category = 'ALL';
-    state.page = ['today', 'library', 'settings'].includes(state.page)
-      ? state.page
-      : 'today';
-    state.cards = [];
-    await loadCards();
-  } else if (el.name === 'pos' && el.closest('#card-form')) {
+  if (el.name === 'pos' && el.closest('#card-form')) {
     captureDraft();
-    render();
-  } else if (el.closest('#settings-form')) {
-    const f = state.settings;
-    f[el.name] =
-      el.type === 'checkbox'
-        ? el.checked
-        : el.name === 'starred'
-          ? el.value === 'true'
-          : el.name === 'limit'
-            ? Number(el.value)
-            : el.value;
-    if (f.type === 'phrase' && f.mode === 'fill_blank') f.mode = 'flip_en';
-    state.customOpen = true;
     render();
   } else if (el.closest('#library-filters') && el.name !== 'search') {
     state.filters[el.name] = el.type === 'checkbox' ? el.checked : el.value;
@@ -855,10 +1153,23 @@ window.addEventListener('beforeunload', (event) => {
     event.returnValue = '';
   }
 });
+// ?add=1 (or ?add=word) opens quick capture once the library is ready; the
+// parameter is removed so a refresh does not reopen it.
+let addParam = new URLSearchParams(location.search).get('add');
+function consumeAddParam() {
+  if (addParam === null) return;
+  const word = addParam;
+  addParam = null;
+  const url = new URL(location.href);
+  url.searchParams.delete('add');
+  history.replaceState({}, '', url);
+  openQuickAdd(word === '1' ? '' : word);
+}
 if (state.bypass) {
   store = new MockStore();
   state.user = testUser();
   await loadCards();
+  consumeAddParam();
 } else {
   renderLogin();
   try {

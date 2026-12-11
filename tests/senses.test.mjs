@@ -131,6 +131,81 @@ test('inflection drill asks one table cell and checks it exactly', async () => {
   assert.equal(modeAvailable('inflection', 'en'), false);
   assert.equal(modeAvailable('inflection', 'sv'), true);
   const html = views.reviewView({ language: 'sv', session: r.index ? new ReviewSession([c], 'inflection', 'sv', () => 0.5) : r });
-  assert.ok(html.includes('NAME THE FORM'));
   assert.ok(html.includes('Past?'));
 });
+
+import { hasMeaning, needsCompletion, todayCounts } from '../js/core.js';
+{
+  const mk = (id, o = {}) => ({ id, word_en: 'w' + id, meaning_zh: '義', example_en: ['An example.'], created_at: new Date(2026, 0, 1), review_stats: initialStats(), ...o });
+  const now = new Date(2026, 8, 21, 12);
+  test('hasMeaning and needsCompletion', () => {
+    assert.equal(hasMeaning(mk('1')), true);
+    assert.equal(hasMeaning(mk('1', { meaning_zh: ' ' })), false);
+    assert.equal(needsCompletion(mk('1')), false);
+    assert.equal(needsCompletion(mk('1', { example_en: [] })), true);
+    assert.equal(needsCompletion(mk('1', { meaning_zh: '' })), true);
+    assert.equal(needsCompletion(mk('1', { meaning_zh: '', example_en: [], senses: [{ pos: 'n.', meaning_zh: 'x', example_en: ['e'] }] })), false);
+  });
+  test('todayCounts is honest about incomplete cards', () => {
+    const learning = { ...initialStats(), state: 'LEARNING', next_review_date: new Date(2026, 8, 1) };
+    const cards = [
+      mk('1'),
+      mk('2', { meaning_zh: '', example_en: [] }),
+      mk('3', { review_stats: learning }),
+      mk('4', { meaning_zh: '', example_en: [], review_stats: learning }),
+      mk('5', { example_en: [] }),
+    ];
+    assert.deepEqual(todayCounts(cards, now), { due: 1, fresh: 2, incomplete: 3, ready: 3 });
+    assert.deepEqual(filterCards(cards, { incomplete: true }, now).map((c) => c.id).sort(), ['2', '4', '5']);
+  });
+  test('validateCard partial mode', () => {
+    const ok = validateCard({ word_en: 'hej' }, [], null, { partial: true });
+    assert.equal(ok.error, '');
+    assert.deepEqual(ok.value.senses, [{ pos: '', meaning_zh: '', example_en: [] }]);
+    assert.equal(ok.value.meaning_zh, '');
+    assert.equal(validateCard({ word_en: ' ' }, [], null, { partial: true }).error, 'Word is required.');
+    assert.match(validateCard({ word_en: 'Hej' }, [mk('1', { word_en: 'hej' })], null, { partial: true }).error, /already/);
+    assert.match(validateCard({ word_en: 'hej' }).error, /meaning are required/);
+    assert.match(validateCard({ word_en: 'hej', example_en: ['1', '2', '3', '4', '5', '6'] }, [], null, { partial: true }).error, /1 and 5/);
+  });
+}
+
+import { modeFor } from '../js/review.js';
+{
+  const withStreak = (o, streak, state = 'LEARNING') => card({ ...o, review_stats: { ...initialStats(), state, success_streak: streak } });
+  test('modeFor picks practice type from progress', () => {
+    assert.equal(modeFor(card(), 'en', 0), 'flip_en');
+    assert.equal(modeFor(withStreak({}, 0), 'en', 0), 'flip_en');
+    assert.equal(modeFor(withStreak({}, 2, 'NEW'), 'en', 0), 'flip_en');
+    assert.equal(modeFor(withStreak({}, 1), 'en', 0), 'flip_zh');
+    assert.equal(modeFor(withStreak({ example_en: ['We wander far.'] }, 2), 'en', 0), 'fill_blank');
+    assert.equal(modeFor(withStreak({ example_en: ['Nothing here.'] }, 2), 'en', 0), 'spelling');
+    assert.equal(modeFor(withStreak({ example_en: [] }, 2), 'en', 0), 'spelling');
+    assert.equal(modeFor(withStreak({ word_en: 'give up', example_en: ['Never give up.'] }, 3), 'en', 0), 'spelling');
+    assert.equal(modeFor(withStreak({}, 3), 'en', 0), 'fill_blank');
+    assert.equal(modeFor(withStreak({}, 3), 'en', 0.99), 'spelling');
+    const sv = withStreak({ word_en: 'säga', example_en: ['Vad säger du?'], inflection: { 'v.': { present: 'säger' } }, senses: [{ pos: 'v.', meaning_zh: '說', example_en: ['Vad säger du?'] }] }, 4);
+    assert.deepEqual([0, 0.5, 0.99].map((p) => modeFor(sv, 'sv', p)), ['fill_blank', 'spelling', 'inflection']);
+    assert.notEqual(modeFor(withStreak({ senses: undefined }, 5), 'sv', 0.99), 'inflection');
+  });
+  test('auto ReviewSession assigns a real mode per card and records under it', () => {
+    const cards = [card({ id: 'a' }), withStreak({ id: 'b' }, 1), withStreak({ id: 'c' }, 2)];
+    const r = new ReviewSession(cards, 'auto', 'en', () => 0);
+    assert.equal(r.baseMode, 'auto');
+    assert.deepEqual(r.modes, ['flip_en', 'flip_zh', 'fill_blank']);
+    assert.equal(r.mode, 'flip_en');
+    r.finishCard(true);
+    assert.equal(r.mode, 'flip_zh');
+    assert.equal(r.cards[0].review_stats.mode_stats.flip_en.attempts, 0.5);
+    r.finishCard(true);
+    assert.equal(r.mode, 'fill_blank');
+    r.finishCard(true);
+    assert.equal(r.done, true);
+    assert.equal(r.mode, 'fill_blank');
+    assert.equal(r.cards[2].review_stats.mode_stats.fill_blank.attempts, 1);
+    assert.equal('auto' in initialStats().mode_stats, false);
+    const fixed = new ReviewSession(cards, 'spelling', 'en', () => 0);
+    assert.equal(fixed.mode, 'spelling');
+    assert.equal(fixed.baseMode, 'spelling');
+  });
+}

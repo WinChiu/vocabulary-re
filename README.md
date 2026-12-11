@@ -27,13 +27,14 @@ The server binds only to localhost. Open `http://127.0.0.1:4187/?auth_bypass=1` 
 
 ## Interface
 
-- Today: due count, state totals, collapsible session settings, and review entry.
-- Library: search, filters, 15-item pages, detail, pronunciation, add/edit/delete, stars, CSV import.
-- Settings: learning language and account sign-out. The chosen language persists locally.
-- Today, Library, and Settings share a fixed bottom navigation bar. Content reserves its height and the device safe area; the viewport enables `viewport-fit=cover`.
-- Four review modes: EN → ZH, ZH → EN, spelling, and single-word cloze. Failed answers remain failures even after a successful retry. Results are saved only at session completion; confirmed early exit discards the session.
-
-The latest design intentionally omits the app header and motivational text, with compact serif page headings.
+- Today: one count of words ready to review (due + new), a Start button, an inbox of words that still need completing, and collapsible practice options. The EN / SV switch sits next to the page title.
+- Quick add: the floating + button on Today and Library opens a bottom sheet. Only the word is required; meaning and the sentence where you saw it are optional. For English, the phonetic and first definition are looked up and saved in the note. Saving keeps the sheet open for the next word.
+- Needs completing: words saved without a meaning (or without an example) are listed in Today and under the Library filter. They are left out of review until completed. Complete them in the edit form, or ask Claude to batch-complete them with the `update-word` skill.
+- `?add=1` opens quick add on load; `?add=lagom` pre-fills the word. Use it from a bookmark or an iOS Shortcut. The app is an installable PWA (manifest, icons, network-first service worker); the manifest has an "Add word" shortcut.
+- Library: search, filters, 15-item pages, star, detail (pronunciation, edit, delete), CSV import.
+- Settings: account and sign-out. The chosen language persists locally.
+- Review modes: Smart mix (default; picks flip, cloze, spelling or inflection per word from its progress), EN → ZH, ZH → EN, spelling, single-word cloze, and Swedish inflection drill. Failed answers remain failures even after a successful retry. Results are saved only at session completion; confirmed early exit discards the session.
+- Design: ZevHei TC (SIL OFL, bundled in `fonts/`) with the component styles in `css/ui.css`, modelled on the grocery-store design system.
 
 ## Firebase setup
 

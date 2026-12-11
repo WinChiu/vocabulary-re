@@ -8,7 +8,12 @@ const mime = {
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
   '.csv': 'text/csv',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
+  '.txt': 'text/plain',
 };
+const binary = new Set(['.png', '.woff2']);
 http
   .createServer(async (req, res) => {
     try {
@@ -22,7 +27,7 @@ http
       if (
         !file.startsWith(root + path.sep) ||
         pathname.includes('/.') ||
-        !['.html', '.js', '.css', '.svg', '.csv'].includes(path.extname(file))
+        !Object.hasOwn(mime, path.extname(file))
       ) {
         res.writeHead(403).end();
         return;
@@ -31,7 +36,8 @@ http
       res
         .writeHead(200, {
           'Content-Type':
-            (mime[path.extname(file)] || 'text/plain') + '; charset=utf-8',
+            mime[path.extname(file)] +
+            (binary.has(path.extname(file)) ? '' : '; charset=utf-8'),
           'Cache-Control': 'no-store',
         })
         .end(body);

@@ -1,4 +1,5 @@
 export const MODES = {
+  auto: 'Smart mix',
   flip_en: 'Flip card · Word → ZH',
   flip_zh: 'Flip card · ZH → Word',
   spelling: 'Spelling',
@@ -49,7 +50,9 @@ export function initialStats() {
     last_reviewed_at: null,
     last_wrong_at: null,
     mode_stats: Object.fromEntries(
-      Object.keys(MODES).map((m) => [m, { attempts: 0, correct: 0 }]),
+      Object.keys(MODES)
+        .filter((m) => m !== 'auto')
+        .map((m) => [m, { attempts: 0, correct: 0 }]),
     ),
   };
 }
@@ -73,6 +76,20 @@ export function summary(cards, now = new Date()) {
       ]),
     ),
   };
+}
+export const hasMeaning = (card) =>
+  sensesOf(card).some((s) => String(s.meaning_zh || '').trim());
+export const needsCompletion = (card) =>
+  !hasMeaning(card) ||
+  !sensesOf(card).some((s) => s.example_en.some((x) => String(x).trim()));
+export function todayCounts(cards, now = new Date()) {
+  const due = cards.filter(
+    (c) => statsOf(c).state !== 'NEW' && hasMeaning(c) && isDue(c, now),
+  ).length;
+  const fresh = cards.filter(
+    (c) => statsOf(c).state === 'NEW' && hasMeaning(c),
+  ).length;
+  return { due, fresh, incomplete: cards.filter(needsCompletion).length, ready: due + fresh };
 }
 export function categories(cards) {
   return [
@@ -100,6 +117,7 @@ export function filterCards(cards, f = {}, now = new Date()) {
         (f.category === 'UNCATEGORIZED'
           ? !(c.category || '').trim()
           : c.category === f.category)) &&
+      (!f.incomplete || needsCompletion(c)) &&
       (!f.due || f.status === 'NEW' || isDue(c, now)) &&
       (!f.search ||
         normalize([...wordsOf(c), c.meaning_zh, c.note].join(' ')).includes(
@@ -214,7 +232,7 @@ export function inflectionCells(card) {
 export const wordsOf = (card) => [
   ...new Set([card.word_en, ...(card.forms || []), ...inflectedForms(card)]),
 ];
-export function validateCard(raw, cards = [], excludeId = null) {
+export function validateCard(raw, cards = [], excludeId = null, { partial = false } = {}) {
   const word_en = String(raw.word_en || '').trim();
   const senses = sensesOf(raw)
     .map((s) => ({
@@ -226,6 +244,7 @@ export function validateCard(raw, cards = [], excludeId = null) {
         .filter(Boolean),
     }))
     .filter((s, i, all) => all.length === 1 || s.meaning_zh || s.example_en.length);
+  if (!senses.length) senses.push({ pos: '', meaning_zh: '', example_en: [] });
   const value = {
     word_en,
     meaning_zh: formatMeaning(senses),
@@ -244,9 +263,14 @@ export function validateCard(raw, cards = [], excludeId = null) {
       for (const w of wordsOf(c)) taken.set(normalize(w), c.word_en);
   const clash = wordsOf(value).find((w) => taken.has(normalize(w)));
   let error = '';
-  if (!word_en || senses.some((s) => !s.meaning_zh))
+  if (partial && !word_en) error = 'Word is required.';
+  else if (!partial && (!word_en || senses.some((s) => !s.meaning_zh)))
     error = 'Word and meaning are required.';
-  else if (senses.some((s) => s.example_en.length < 1 || s.example_en.length > 5))
+  else if (
+    senses.some(
+      (s) => s.example_en.length > 5 || (!partial && s.example_en.length < 1),
+    )
+  )
     error = 'Add between 1 and 5 non-empty examples.';
   else if (normalize(word_en) === normalize(taken.get(normalize(word_en)) ?? ''))
     error = 'This word already exists in your library.';
