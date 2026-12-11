@@ -2,6 +2,7 @@ async (page) => {
   const results=[];const check=async(c,label)=>{if(!await c)throw Error(label);results.push(label);};
   await page.getByRole('button',{name:'Library',exact:true}).click();
   await page.getByRole('textbox',{name:'Search library'}).fill('serendipity');
+  await page.getByRole('textbox',{name:'Search library'}).press('Enter');
   await page.evaluate(async()=>{const {MockStore}=await import('./js/data.js');const original=MockStore.prototype.save;MockStore.prototype.save=async function(...args){MockStore.prototype.save=original;throw Error('Simulated write failure');};});
   await page.getByRole('button',{name:'Unstar serendipity',exact:true}).click();
   await page.getByRole('button',{name:'Unstar serendipity',exact:true}).waitFor();
@@ -30,6 +31,7 @@ async (page) => {
   await page.route('**/api.dictionaryapi.dev/**',route=>route.abort());
   await page.getByRole('button',{name:'Library',exact:true}).click();
   await page.getByRole('textbox',{name:'Search library'}).fill('serendipity');
+  await page.getByRole('textbox',{name:'Search library'}).press('Enter');
   await page.locator('.word-open').click();
   await check(page.getByRole('heading',{name:'serendipity',exact:true}).isVisible(),'Dictionary failure keeps base content');
   await page.evaluate(()=>{window.Audio=class{play(){return Promise.reject(Error('unavailable'));}pause(){}removeAttribute(){}};Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{cancel(){},getVoices(){return [{lang:'en-US'}];},speak(utterance){utterance.onerror();}}});});

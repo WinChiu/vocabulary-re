@@ -2878,12 +2878,19 @@ built in markup */
 #library-filters .search-wrap {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 0 0 16px;
+  gap: 4px;
+  padding: 0;
   min-height: 48px;
   background: var(--popover);
   border: 1px solid var(--border);
   border-radius: var(--radius-12);
+}
+
+#library-filters .search-submit {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 46px;
 }
 
 #library-filters .search-wrap input {
@@ -3461,11 +3468,7 @@ textarea:focus-visible,
   color: color-mix(in srgb, var(--popover) 55%, var(--primary-deep));
 }
 
-.tabbar .tab:hover {
-  color: var(--popover);
-}
-
-.tabbar .tab[aria-current="page"] {
+.tabbar .tab:is(:hover, :active, [aria-current="page"]) {
   color: var(--popover);
 }
 

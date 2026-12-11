@@ -1181,15 +1181,16 @@ root.addEventListener('submit', (event) => {
   if (state.busy) return;
   if (event.target.id === 'card-form') saveCard(event.target);
   if (event.target.id === 'answer-form') answer(event.target);
+  if (event.target.id === 'library-filters') {
+    state.filters.search = event.target.elements.search.value;
+    render();
+  }
 });
 root.addEventListener('change', async (event) => {
   const el = event.target;
   if (state.busy) return;
   if (el.name === 'pos' && el.closest('#card-form')) {
     captureDraft();
-    render();
-  } else if (el.closest('#library-filters') && el.name !== 'search') {
-    state.filters[el.name] = el.type === 'checkbox' ? el.checked : el.value;
     render();
   } else if (el.id === 'csv-file') await importFile(el.files[0]);
 });
@@ -1212,21 +1213,7 @@ root.addEventListener('input', (event) => {
     const hint = root.querySelector('#lemma-hint');
     if (hint) hint.textContent = lemmaHint(el.value);
   }
-  // While an IME (e.g. Zhuyin) is composing, re-rendering would recreate the
-  // input and cut the composition off; wait for compositionend instead.
-  if (el.name === 'search' && !event.isComposing) applySearch(el);
 });
-root.addEventListener('compositionend', (event) => {
-  if (event.target.name === 'search') applySearch(event.target);
-});
-function applySearch(el) {
-  const pos = el.selectionStart;
-  state.filters.search = el.value;
-  render();
-  const next = root.querySelector('[name="search"]');
-  next.focus();
-  next.setSelectionRange(pos, pos);
-}
 document.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]')) return;
   if (

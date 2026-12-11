@@ -165,7 +165,7 @@ export function filterSheetView(state, count) {
 }
 export function libraryView(state, list) {
   const f = state.filters;
-  return `<div class="page-heading compact library-heading"><h1 class="sr-only">Library</h1></div><section class="library-panel"><form id="library-filters"><div class="search-wrap">${icon('search')}<input name="search" aria-label="Search library" placeholder="Search words, meanings, or notes…" value="${e(f.search)}"><div class="list-meta"><span>${list.length} ${f.type === 'phrase' ? 'phrases' : 'words'}</span></div>${button('open-filters', icon('adjustments-horizontal') + (activeFilters(f) ? `<span class="filter-count">${activeFilters(f)}</span>` : ''), 'filter-toggle', 'aria-label="Filters" aria-haspopup="dialog"')}</div></form><div class="word-list">${
+  return `<div class="page-heading compact library-heading"><h1 class="sr-only">Library</h1></div><section class="library-panel"><form id="library-filters" role="search"><div class="search-wrap"><button type="submit" class="search-submit" aria-label="Search">${icon('search')}</button><input name="search" enterkeyhint="search" aria-label="Search library" placeholder="Search words, meanings, or notes…" value="${e(f.search)}"><div class="list-meta"><span>${list.length} ${f.type === 'phrase' ? 'phrases' : 'words'}</span></div>${button('open-filters', icon('adjustments-horizontal') + (activeFilters(f) ? `<span class="filter-count">${activeFilters(f)}</span>` : ''), 'filter-toggle', 'aria-label="Filters" aria-haspopup="dialog"')}</div></form><div class="word-list">${
     list.length
       ? list
           .map(

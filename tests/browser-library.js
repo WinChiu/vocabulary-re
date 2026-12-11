@@ -5,6 +5,8 @@ async (page) => {
   await page.getByRole('button',{name:/Library/}).click();
   await check(page.locator('.word-row').count().then(n=>n===20),'Library: lists every word without pagination');
   await page.getByRole('textbox',{name:'Search library'}).fill('SERENDIPITY');
+  await check(page.locator('.word-row').count().then(n=>n===20),'Typing leaves results unchanged');
+  await page.getByRole('textbox',{name:'Search library'}).press('Enter');
   await check(page.locator('.word-row').count().then(n=>n===1),'Search filters and ignores case');
   await page.getByRole('button',{name:'serendipity 意外發現美好事物的運氣',exact:false}).click();
   await check(page.getByRole('heading',{name:'serendipity',exact:true}).isVisible(),'Open detail');
@@ -27,6 +29,7 @@ async (page) => {
   await page.getByRole('heading',{name:'Today',exact:true}).waitFor();
   await page.getByRole('button',{name:/Library/}).click();
   await page.getByRole('textbox',{name:'Search library'}).fill('qa-example');
+  await page.getByRole('button',{name:'Search',exact:true}).click();
   await check(page.locator('.word-row').count().then(n=>n===1),'Created word searchable');
   await page.getByRole('button',{name:'Edit qa-example',exact:true}).click();
   await page.getByRole('textbox',{name:'Meaning',exact:false}).fill('更新後的中文');

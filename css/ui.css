@@ -477,7 +477,7 @@ a.badge-outline:hover, button.badge-outline:hover { background: var(--ui-card); 
   -webkit-tap-highlight-color: transparent;
   transition: background-color 150ms, color 150ms, box-shadow 150ms;
 }
-.segmented > :hover:not(:disabled) { color: var(--ui-fg); }
+.segmented > :hover:not(:disabled, [aria-pressed="true"], [aria-selected="true"], [aria-current="true"]) { color: var(--ui-fg); }
 .segmented > :focus-visible { outline: var(--ui-ring); outline-offset: 1px; }
 .segmented > :disabled { opacity: 0.5; cursor: not-allowed; }
 .segmented > [aria-pressed="true"], .segmented > [aria-selected="true"], .segmented > [aria-current="true"] {

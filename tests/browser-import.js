@@ -8,6 +8,7 @@ async (page) => {
   await page.getByRole('button',{name:'Cancel preview'}).click();
   await page.getByRole('button',{name:'Back to library',exact:true}).click();
   await page.getByRole('textbox',{name:'Search library'}).fill('qa-import');
+  await page.getByRole('textbox',{name:'Search library'}).press('Enter');
   await check(page.locator('.word-row').count().then(n=>n===0),'Cancel preview does not write');
   await page.getByRole('button',{name:'Import CSV',exact:true}).click();
   await page.locator('#csv-file').setInputFiles('tests/fixtures/import.csv');

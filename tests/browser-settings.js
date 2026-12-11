@@ -11,6 +11,7 @@ async (page) => {
   await check(page.getByRole('combobox',{name:'Learning language'}).count().then(n=>n===0),'Language control removed from Today');
   await page.getByRole('button',{name:'Library',exact:true}).click();
   await page.getByRole('textbox',{name:'Search library'}).fill('');
+  await page.getByRole('textbox',{name:'Search library'}).press('Enter');
   await page.screenshot({path:'output/playwright/library-mobile.png',fullPage:true});
   await check(page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Library mobile has no horizontal overflow');
   await check(page.locator('.page-heading').boundingBox().then(b=>b.height<70),'Library header keeps actions on one line');
