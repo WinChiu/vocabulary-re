@@ -4767,3 +4767,112 @@ figure.wotd-fig {
   color: var(--foreground);
   overflow-wrap: anywhere;
 }
+
+/* Example sentences: small speaker at the right */
+.sense-examples li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sense-examples .example-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sense-examples .example-audio {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-top: -4px;
+}
+
+/* Speaker buttons: icon only, no background */
+.audio-button,
+.detail-head .audio-button,
+.detail-pron .audio-button {
+  background: none;
+  border-color: transparent;
+}
+
+.audio-button:hover {
+  background: none;
+}
+
+.sense-examples .example-audio {
+  width: 24px;
+  height: 24px;
+  margin-top: -2px;
+}
+
+.sense-examples .example-audio svg {
+  width: 16px;
+  height: 16px;
+}
+
+.detail-head .detail-title .audio-button,
+.detail-head .detail-title .audio-button:hover,
+.detail-head .detail-title .audio-button:active {
+  background: none;
+  border-color: transparent;
+}
+
+/* Every bottom bar is 72px with 12px padding all around */
+:root {
+  --nav-safe-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --nav-height: calc(60px + var(--nav-safe-bottom));
+}
+
+.bottom-nav {
+  padding: 12px 0 var(--nav-safe-bottom);
+}
+
+/* Login: sign-in block centred in the screen, logo stays at the top */
+.login-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  box-sizing: border-box;
+}
+
+.login-page .login-panel {
+  width: 100%;
+  margin: auto;
+  padding-bottom: 64px;
+}
+
+.login-page {
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+}
+
+.login-page .brand {
+  align-self: start;
+}
+
+.login-page .login-panel {
+  grid-row: 2;
+  margin: 0 auto;
+  padding-bottom: 0;
+}
+
+.login-page {
+  padding: 12px 18px;
+}
+
+#main.login-page {
+  padding: 12px 18px;
+}
+
+/* Login: title, button and demo link all centred */
+.login-page .login-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.login-page .login-panel>.btn-primary {
+  width: 100%;
+}

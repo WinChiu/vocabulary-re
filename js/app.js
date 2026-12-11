@@ -666,6 +666,16 @@ const actions = {
   'quick-add': () => openQuickAdd(),
   'open-practice': () => openPractice(),
   'add-wotd': (el) => openQuickAdd(el.dataset.word),
+  async 'speak-text'(el) {
+    el.disabled = true;
+    try {
+      await speak(el.dataset.text, state.language);
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      el.disabled = false;
+    }
+  },
   async 'speak-wotd'(el) {
     el.disabled = true;
     try {
